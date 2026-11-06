@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aadi Social – Prototype v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--grad:linear-gradient(45deg,#7c3aed,#ec4899 55%,#f97316);--bg:#f4f5fb;--card:#fff;--text:#1f2433;--muted:#667085;--border:#e6e8f0;--soft:#f3f4f8;--ok:#15803d;--okbg:#e0f5e8;--warn:#b45309;--warnbg:#fff0dc;--bad:#b91c1c;--badbg:#fde8e8;--blue:#1d4ed8;--bluebg:#e6efff;--acc:#7c1fa8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#12131a;--card:#1b1d27;--text:#eceef5;--muted:#9aa1b5;--border:#2c2f3d;--soft:#242736;--okbg:#10321d;--warnbg:#3a2a10;--badbg:#3b1717;--bluebg:#16264a;--ok:#5fd98a;--warn:#f5b45b;--bad:#ff8a8a;--blue:#8fb2ff;--acc:#d9a6ff}}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
+.app{display:flex;min-height:100vh}
+.side{width:244px;background:var(--card);border-right:1px solid var(--border);padding:18px 12px;position:sticky;top:0;height:100vh;overflow-y:auto;flex-shrink:0;display:flex;flex-direction:column;gap:3px}
+.brand{display:flex;gap:10px;align-items:center;font-weight:800;font-size:16px;padding:2px 8px 16px}
+.brand i{width:34px;height:34px;border-radius:10px;background:var(--grad);color:#fff;display:grid;place-items:center;font-style:normal}
+.nav{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:10px;font-weight:600;color:var(--muted)}
+.nav:hover{background:var(--soft)}.nav.on{background:var(--soft);color:var(--acc)}
+.nav .bd{margin-left:auto;background:#dc2626;color:#fff;border-radius:99px;font-size:11px;padding:0 7px;font-weight:800}
+.nav .p2{margin-left:auto;font-size:9px;font-weight:800;background:var(--bluebg);color:var(--blue);border-radius:99px;padding:1px 6px}
+.grp{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:14px 12px 6px;font-weight:700}
+.main{flex:1;min-width:0}
+.top{min-height:60px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;padding:8px 24px;position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.top b{font-size:15px}.sp{flex:1}
+.role{display:flex;background:var(--soft);border-radius:99px;padding:3px;flex-wrap:wrap}
+.role button{border:0;background:none;padding:6px 12px;border-radius:99px;font-weight:700;color:var(--muted);font-size:12px}
+.role button.on{background:var(--grad);color:#fff}
+.lang{width:auto;padding:6px 10px}
+.content{padding:24px;max-width:1180px;margin:0 auto}
+h1{margin:0 0 4px;font-size:24px;letter-spacing:-.01em}.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:18px}
+.card h2{margin:0 0 12px;font-size:16px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.stat{font-size:28px;font-weight:800}.lbl{color:var(--muted);font-size:12px;font-weight:600}
+.btn{border:0;border-radius:10px;padding:9px 16px;font-weight:700;background:var(--soft)}
+.btn.p{background:var(--grad);color:#fff}.btn:disabled{opacity:.5;cursor:not-allowed}.btn.sm{padding:5px 11px;font-size:12px}
+.btn.ok2{background:var(--okbg);color:var(--ok)}.btn.bad2{background:var(--badbg);color:var(--bad)}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:700;white-space:nowrap}
+.ok{background:var(--okbg);color:var(--ok)}.warn{background:var(--warnbg);color:var(--warn)}.bad{background:var(--badbg);color:var(--bad)}.blue{background:var(--bluebg);color:var(--blue)}.gray{background:var(--soft);color:var(--muted)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:middle}th{font-size:11px;text-transform:uppercase;color:var(--muted);letter-spacing:.06em;white-space:nowrap}
+.wrapx{overflow-x:auto}
+label{display:block;font-weight:700;font-size:12px;margin:12px 0 5px;color:var(--muted)}
+input,textarea,select{width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:10px;background:var(--card)}
+input[type=checkbox],input[type=radio]{width:auto}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px}
+.bar>div{min-width:120px}.bar label{margin-top:0}
+.poster{border-radius:14px;aspect-ratio:1/1;padding:16px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;overflow:hidden;position:relative}
+.poster .lg{width:34px;height:34px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:800;font-size:12px}
+.poster h3{margin:0;font-size:22px;line-height:1.1;letter-spacing:-.02em}.poster p{margin:6px 0 0;font-size:12px;opacity:.95}
+.poster small{font-size:10px;font-weight:700;opacity:.95}
+.tcard{cursor:pointer;border:2px solid transparent;border-radius:18px;padding:8px;background:var(--card)}.tcard.sel{border-color:#ec4899}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.fs{flex:1;min-width:150px;background:var(--soft);border-radius:12px;padding:12px}
+.fs b{display:block;font-size:12px;color:var(--acc)}.fs span{font-size:12px;color:var(--muted)}
+.ov{position:fixed;inset:0;background:rgba(10,12,22,.55);display:grid;place-items:center;z-index:50;padding:16px}
+.modal{background:var(--card);border-radius:18px;width:100%;max-width:440px;padding:24px;max-height:90vh;overflow:auto}
+.fb{background:#1877f2;color:#fff;padding:10px 14px;font-weight:800;margin:-24px -24px 16px;border-radius:18px 18px 0 0}
+.perm{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;align-items:center}
+.steps{display:flex;gap:6px;margin-bottom:14px}.steps i{flex:1;height:4px;border-radius:9px;background:var(--border)}.steps i.on{background:#ec4899}
+.log div{padding:6px 0;border-bottom:1px dashed var(--border);font-size:13px}
+.acct{display:flex;gap:14px;align-items:center;padding:14px;border:1px solid var(--border);border-radius:14px}
+.acct .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:18px;color:#fff;font-weight:800;flex-shrink:0}
+.note{background:var(--bluebg);color:var(--blue);padding:10px 12px;border-radius:10px;font-size:12px;margin-top:12px}
+.note.w{background:var(--warnbg);color:var(--warn)}
+.kan{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);gap:12px;overflow-x:auto;padding-bottom:8px}
+.col{background:var(--soft);border-radius:14px;padding:10px;min-height:180px}
+.col h4{margin:0 0 8px;font-size:12px;display:flex;align-items:center;gap:6px}.col h4 i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.kc{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px;cursor:grab}
+.kc b{font-size:13px}.kc select{padding:4px 6px;font-size:12px;margin-top:6px}
+.dd{position:relative}.ddm{position:absolute;right:0;top:100%;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:8px 12px;z-index:9;min-width:190px;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+.ddm label{margin:0;padding:5px 0;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text);font-weight:600}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:12px;z-index:90;font-weight:600;max-width:90vw}
+.ribbon{background:var(--bluebg);color:var(--blue);font-size:12px;font-weight:700;padding:6px 24px}
+.th{width:44px;border-radius:8px;overflow:hidden}.th .poster{padding:4px;border-radius:8px}.th .poster *{display:none}
+.chk{display:inline-flex;gap:6px;align-items:center;margin:0 10px 6px 0;font-weight:600;color:var(--text)}
+@media(max-width:860px){.app{flex-direction:column}.side{width:100%;height:auto;position:static;flex-direction:row;overflow-x:auto;padding:8px}.brand,.grp{display:none}.nav{white-space:nowrap;width:auto}.g3,.g4{grid-template-columns:repeat(2,1fr)}.g2{grid-template-columns:1fr}.top{padding:8px 12px}.content{padding:16px}.ribbon{padding:6px 12px}}
+@media(max-width:520px){.g3,.g4{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <div class="main">
+    <div class="top"><b id="who"></b><div class="sp"></div>
+      <div class="role" id="roles"></div>
+      <select class="lang" id="lang" aria-label="Language" onchange="S.lang=this.value;draw()"><option value="en">English</option><option value="mr">मराठी</option><option value="hi">हिन्दी</option></select>
+    </div>
+    <div class="ribbon">Prototype v2 · Sample data, no real Meta or CRM calls · Menus tagged <b>Phase 2</b> are previews of the next release</div>
+    <div class="content" id="view"></div>
+  </div>
+</div>
+<div id="modal"></div><div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dayStr=o=>{const d=new Date(Date.now()+o*864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const dayLbl=o=>o===0?'Today':o===-1?'Yesterday':o===1?'Tomorrow':dayStr(o);
+const BG=['linear-gradient(135deg,#f97316,#ec4899)','linear-gradient(135deg,#7c3aed,#2563eb)','linear-gradient(135deg,#059669,#0ea5e9)','linear-gradient(135deg,#f59e0b,#dc2626)','linear-gradient(135deg,#0f172a,#7c3aed)'];
+const STAGES=[{k:'Draft',c:'#64748b'},{k:'In review',c:'#f59e0b'},{k:'Approved',c:'#0ea5e9'},{k:'Scheduled',c:'#7c3aed'},{k:'Published',c:'#16a34a'}];
+
+/* ---------- language (sample strings; anything missing falls back to English) ---------- */
+const I={
+en:{home:'Home',projects:'Projects',team:'Team',lib:'Templates',edit:'Create post',today:'Today',board:'Content board',hist:'History',dash:'Dashboard',conn:'Connect accounts',businesses:'Businesses',integ:'Integration',meta:'Meta connection',tpls:'Template manager',camp:'Campaigns',
+ publish:'Publish now',draft:'Save draft',approval:'Send for approval',approve:'Approve',snooze:'Snooze',skip:'Skip',retry:'Retry',cancel:'Cancel',save:'Save',search:'Search',columns:'Columns',clear:'Clear',all:'All',yes:'Yes, continue',
+ h_home:'One card per project: what is due, waiting, failed and published.',h_projects:'A brand or line of work. Each project has its own Brand Kit, accounts and extra fields.',h_team:'Business owner assigns content creators to projects.',h_lib:'Pick a design. Logo and tagline apply on their own.',h_edit:'Edit the words, choose where to publish.',h_today:'What is due today. Approve, publish, snooze or skip.',h_board:'Kanban by stage. Owners can rename, recolour or reorder stages.',h_hist:'Per-platform result for every post.',h_dash:'Numbers for the dates you choose. Lead numbers appear only when real data exists.',h_conn:'Link a Facebook Page and Instagram account for each project.'},
+mr:{home:'मुख्यपृष्ठ',projects:'प्रकल्प',team:'टीम',lib:'टेम्पलेट्स',edit:'पोस्ट तयार करा',today:'आज',board:'कंटेंट बोर्ड',hist:'इतिहास',dash:'डॅशबोर्ड',conn:'खाती जोडा',businesses:'व्यवसाय',integ:'इंटिग्रेशन',meta:'मेटा कनेक्शन',tpls:'टेम्पलेट व्यवस्थापक',camp:'मोहिमा',
+ publish:'आता प्रकाशित करा',draft:'मसुदा जतन करा',approval:'मंजुरीसाठी पाठवा',approve:'मंजूर करा',snooze:'नंतर',skip:'वगळा',retry:'पुन्हा प्रयत्न',cancel:'रद्द करा',save:'जतन करा',search:'शोधा',columns:'स्तंभ',clear:'साफ करा',all:'सर्व',yes:'हो, पुढे जा'},
+hi:{home:'होम',projects:'प्रोजेक्ट्स',team:'टीम',lib:'टेम्पलेट्स',edit:'पोस्ट बनाएँ',today:'आज',board:'कंटेंट बोर्ड',hist:'इतिहास',dash:'डैशबोर्ड',conn:'खाते जोड़ें',businesses:'व्यवसाय',integ:'इंटीग्रेशन',meta:'मेटा कनेक्शन',tpls:'टेम्पलेट प्रबंधक',camp:'अभियान',
+ publish:'अभी प्रकाशित करें',draft:'ड्राफ्ट सहेजें',approval:'मंज़ूरी के लिए भेजें',approve:'स्वीकृत करें',snooze:'बाद में',skip:'छोड़ें',retry:'फिर कोशिश करें',cancel:'रद्द करें',save:'सहेजें',search:'खोजें',columns:'कॉलम',clear:'साफ़ करें',all:'सभी',yes:'हाँ, आगे बढ़ें'}};
+const T=k=>(I[S.lang]&&I[S.lang][k])||I.en[k]||k;
+
+/* ---------- sample data ---------- */
+const S={role:'owner',lang:'en',page:'home',bid:1,
+ integ:{on:true,url:'https://crm.aaditechnology.com',projects:true,leads:true,back:true},
+ businesses:[{id:1,name:'SmartKidz Preschool',type:'School',active:true,crm:true},{id:2,name:'Dr. Mehta Dental Clinic',type:'Clinic',active:true,crm:true},{id:3,name:'Fresh Mart Grocers',type:'Retail',active:true,crm:false}],
+ projects:[
+  {id:1,bid:1,name:'SmartKidz Pune',tag:'Learn · Play · Grow',color:'#7c3aed',fb:'SmartKidz Pune',ig:'@smartkidz.pune',crm:'CRM-P-12',fields:[{k:'offer',l:'Offer code',col:true},{k:'branch',l:'Branch phone',col:false}]},
+  {id:2,bid:1,name:'SmartKidz Kothrud',tag:'Learn · Play · Grow',color:'#ec4899',fb:'SmartKidz Kothrud',ig:null,crm:'CRM-P-13',fields:[]},
+  {id:3,bid:2,name:'Dr. Mehta Clinic',tag:'Smile with confidence',color:'#0ea5e9',fb:'Dr Mehta Dental',ig:'@drmehta.dental',crm:'CRM-P-20',fields:[]},
+  {id:4,bid:3,name:'Fresh Mart',tag:'Fresh every day',color:'#059669',fb:'Fresh Mart',ig:null,crm:null,fields:[]}],
+ crmOnly:[{name:'SmartKidz Summer Camp',id:'CRM-P-14'}],
+ people:[
+  {id:1,bid:1,name:'Ramesh Kulkarni',email:'ramesh@smartkidz.in',role:'Business Owner',pids:[1,2],crm:true},
+  {id:2,bid:1,name:'Sneha Patil',email:'sneha@smartkidz.in',role:'Content Creator',pids:[1],crm:true},
+  {id:3,bid:1,name:'Amit Joshi',email:'amit@smartkidz.in',role:'Content Creator',pids:[2],crm:false},
+  {id:4,bid:2,name:'Dr. Mehta',email:'drmehta@clinic.in',role:'Business Owner',pids:[3],crm:true},
+  {id:5,bid:3,name:'Fresh Mart Owner',email:'owner@freshmart.in',role:'Business Owner',pids:[4],crm:false}],
+ me:{owner:1,creator:2},
+ tpls:[
+  {n:'Happy Dussehra',cat:'Festival',h:'Happy Dussehra',m:'Wishing everyone a joyful Dussehra filled with light and happiness.',on:true},
+  {n:'Diwali Wishes',cat:'Festival',h:'Happy Diwali',m:'May this festival of lights brighten your life.',on:true},
+  {n:'Admission Open',cat:'Offer',h:'Admissions Open',m:'Limited seats for the new session. Enrol today.',on:true},
+  {n:'Good Morning',cat:'Daily',h:'Good Morning',m:'Make today a wonderful day.',on:true},
+  {n:'Festive Sale',cat:'Offer',h:'Flat 20% Off',m:'This weekend only. Visit us today.',on:false}],
+ posts:[
+  {id:1,pid:1,t:2,h:'Happy Dussehra',m:'Wishing everyone a joyful Dussehra.',stage:'Scheduled',fb:'-',ig:'-',by:2,d:0,due:0,leads:0,v:{offer:'DUSS10'}},
+  {id:2,pid:1,t:2,h:'Admissions Open',m:'Limited seats. Enrol today.',stage:'In review',fb:'-',ig:'-',by:2,d:0,due:0,leads:0,v:{offer:'ADM26'}},
+  {id:3,pid:1,t:1,h:'Happy Diwali',m:'Light and happiness.',stage:'Draft',fb:'-',ig:'-',by:2,d:0,due:1,leads:0,v:{}},
+  {id:4,pid:1,t:3,h:'Good Morning',m:'Make today wonderful.',stage:'Published',fb:'ok',ig:'ok',by:2,d:-1,due:null,leads:2,v:{}},
+  {id:5,pid:1,t:2,h:'Admissions Open',m:'Limited seats.',stage:'Published',fb:'ok',ig:'fail',by:1,d:-3,due:null,leads:1,v:{offer:'ADM26'}},
+  {id:6,pid:1,t:4,h:'Weekend Offer',m:'Visit us this weekend.',stage:'Approved',fb:'-',ig:'-',by:1,d:-2,due:-1,leads:0,v:{}},
+  {id:7,pid:2,t:3,h:'Good Morning',m:'Make today wonderful.',stage:'Published',fb:'ok',ig:'skip',by:3,d:0,due:null,leads:0,v:{}},
+  {id:8,pid:2,t:2,h:'Admissions Open',m:'Seats at Kothrud.',stage:'Draft',fb:'-',ig:'-',by:3,d:0,due:0,leads:0,v:{}},
+  {id:9,pid:3,t:3,h:'Smile Camp',m:'Free check-up this Sunday.',stage:'Published',fb:'ok',ig:'ok',by:4,d:-2,due:null,leads:3,v:{}},
+  {id:10,pid:4,t:3,h:'Fresh Fruits',m:'Fresh every day.',stage:'Published',fb:'ok',ig:'skip',by:5,d:-5,due:null,leads:0,v:{}}],
+ nextPost:11,
+ cols:{proj:true,fb:true,ig:true,status:true,when:true,by:false,leads:true,f_offer:true,f_branch:false},
+ hf:{q:'',st:'all',pid:'all',from:'',to:''},range:7,dd:false,
+ draft:{pid:1,t:0,h:'Happy Dussehra',m:'Wishing everyone a joyful Dussehra filled with light and happiness.',c:'Wishing our family a Happy Dussehra! 🪔',tags:'#Dussehra #Festival',fb:true,ig:true},
+ tcat:'All',tq:'',log:[],busy:false,step:0,pg:0,confirm:null,leadFor:null,
+ crmLeads:[{no:'CRM-L-1042',name:'Pooja Deshmukh',phone:'98•••••210',post:'Good Morning',pid:1,stage:'Contacted'}],
+ sync:[{w:'Today 09:10',e:'Project renamed in CRM → updated "SmartKidz Pune"'},{w:'Yesterday',e:'Lead CRM-L-1042 stage changed to Contacted → shown on post'},{w:'Yesterday',e:'Person deactivated in CRM → access removed in Social'}]};
+
+/* ---------- helpers ---------- */
+const bz=()=>S.businesses.find(b=>b.id==S.bid);
+const proj=id=>S.projects.find(p=>p.id==id);
+const person=id=>S.people.find(p=>p.id==id);
+const meId=()=>S.me[S.role];
+function visPids(){ if(S.role=='super'||S.role=='marketing')return S.projects.map(p=>p.id);
+ const own=S.projects.filter(p=>p.bid==S.bid);
+ return S.role=='owner'?own.map(p=>p.id):own.filter(p=>person(meId()).pids.includes(p.id)).map(p=>p.id)}
+const visProjects=()=>visPids().map(proj);
+const visPosts=()=>S.posts.filter(p=>visPids().includes(p.pid));
+const ini=n=>n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+function poster(t,d,pr){return `<div class="poster" style="background:${BG[t%BG.length]}"><div class="lg" style="color:${pr.color}">${esc(ini(pr.name))}</div><div><h3>${esc(d.h)}</h3><p>${esc(d.m)}</p></div><small>${esc(pr.name)} · ${esc(pr.tag)}</small></div>`}
+const stat=(a,b,go)=>`<div class="card" ${go?`style="cursor:pointer" onclick="${go}"`:''}><div class="stat">${a}</div><div class="lbl">${b}</div></div>`;
+const cp=c=>`<span class="pill ${c?'ok':'warn'}">${c?'Connected':'Not connected'}</span>`;
+function status(p){ if(p.stage!='Published')return p.stage; if(p.fb=='fail'&&p.ig=='fail')return 'Failed'; if(p.fb=='fail'||p.ig=='fail')return 'Partially Published'; return 'Published'}
+const stCls=s=>({Published:'ok','Partially Published':'warn',Failed:'bad',Draft:'gray','In review':'warn',Approved:'blue',Scheduled:'blue'}[s]||'gray');
+const res=r=>r=='ok'?'<span class="pill ok">Published</span>':r=='fail'?'<span class="pill bad">Failed</span>':r=='skip'?'<span class="pill gray">Skipped</span>':'<span class="pill gray">—</span>';
+function toast(m){$('toast').innerHTML=`<div class="toast">${esc(m)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').innerHTML='',2600)}
+function ask(msg,fn){S.confirm={msg,fn};draw()}
+function yes(){const f=S.confirm.fn;S.confirm=null;f();draw()}
+const dueCount=()=>visPosts().filter(p=>p.due!==null&&p.due<=0&&p.stage!='Published').length;
+
+/* ---------- navigation by role (mirrors the CRM role menus) ---------- */
+const NAV={
+ super:[['businesses','🏢'],['integ','🔗'],['tpls','🖼️'],['meta','📡'],['dash','📊']],
+ marketing:[['tpls','🖼️'],['camp','📣']],
+ owner:[['home','🏠'],['projects','🗂️'],['team','👥'],['lib','📚'],['edit','✏️'],['today','⏰',1],['board','🧩',1],['hist','📜'],['dash','📊'],['conn','🔌']],
+ creator:[['projects','🗂️'],['today','⏰',1],['lib','📚'],['edit','✏️'],['board','🧩',1],['hist','📜'],['dash','📊']]};
+const ROLES=[['super','Super Admin'],['marketing','Marketing'],['owner','Business Owner'],['creator','Content Creator']];
+function setRole(r){S.role=r;S.page=NAV[r][0][0];S.step=0;S.dd=false;if(r=='creator')S.bid=1;S.draft.pid=visPids()[0]||1;draw()}
+function go(p){S.page=p;S.dd=false;draw()}
+function draw(){
+ $('lang').value=S.lang;
+ $('roles').innerHTML=ROLES.map(r=>`<button class="${S.role==r[0]?'on':''}" onclick="setRole('${r[0]}')">${r[1]}</button>`).join('');
+ $('who').textContent=S.role=='super'?'Aadi Technology · Super Admin':S.role=='marketing'?'Aadi Technology · Marketing team':bz().name+' · '+(S.role=='owner'?'Business Owner':'Content Creator ('+person(meId()).name+')');
+ $('side').innerHTML=`<div class="brand"><i>A</i>Aadi Social</div><div class="grp">${S.role=='super'?'Platform':S.role=='marketing'?'Design':'Workspace'}</div>`+NAV[S.role].map(n=>`<button class="nav ${S.page==n[0]?'on':''}" onclick="go('${n[0]}')">${n[1]} ${T(n[0])}${n[0]=='today'&&dueCount()?`<span class="bd">${dueCount()}</span>`:n[2]?'<span class="p2">Phase 2</span>':''}</button>`).join('');
+ $('view').innerHTML=`<h1>${T(S.page)}</h1>`+(V[S.page]||(()=>''))();
+ $('modal').innerHTML=S.confirm?CONF():S.leadFor!==null?LEAD():S.step?M():'';
+}
+
+/* ---------- pages ---------- */
+const V={
+home:()=>`<p class="sub">${T('h_home')}</p><div class="grid g3">${visProjects().map(pr=>{const ps=S.posts.filter(p=>p.pid==pr.id);
+ const d=ps.filter(p=>p.due!==null&&p.due<=0&&p.stage!='Published').length,r=ps.filter(p=>p.stage=='In review').length,f=ps.filter(p=>p.fb=='fail'||p.ig=='fail').length,w=ps.filter(p=>p.stage=='Published'&&p.d>=-6).length;
+ return `<div class="card" style="cursor:pointer;margin:0" onclick="S.hf.pid='${pr.id}';go('hist')"><div class="row"><b style="flex:1">${esc(pr.name)}</b>${pr.crm&&S.integ.on?'<span class="pill blue">Linked to CRM</span>':''}</div>
+ <div class="grid g2" style="margin-top:10px;gap:8px"><div><div class="stat" style="font-size:22px">${d}</div><div class="lbl">Due today</div></div><div><div class="stat" style="font-size:22px">${r}</div><div class="lbl">Waiting approval</div></div><div><div class="stat" style="font-size:22px;color:${f?'var(--bad)':'inherit'}">${f}</div><div class="lbl">Failed</div></div><div><div class="stat" style="font-size:22px">${w}</div><div class="lbl">Published this week</div></div></div>
+ <div class="lbl" style="margin-top:10px">${S.people.filter(x=>x.pids.includes(pr.id)).length} people · ${pr.fb?'FB ':''}${pr.ig?'IG':''}${!pr.fb&&!pr.ig?'No accounts yet':''}</div></div>`}).join('')}</div>`,
+
+projects:()=>{const pids=visPids();const sel=proj(S.draft.pid&&pids.includes(S.draft.pid)?S.draft.pid:pids[0]);const can=S.role=='owner';
+ return `<p class="sub">${T('h_projects')}</p><div class="bar"><div><label>Project</label><select onchange="S.draft.pid=+this.value;draw()">${visProjects().map(p=>`<option value="${p.id}" ${p.id==sel.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div></div>
+ <div class="grid g2"><div class="card"><h2>Brand Kit${can?'':' (read only)'}</h2><label>Project name</label><input value="${esc(sel.name)}" ${can?'':'disabled'} oninput="proj(${sel.id}).name=this.value;pvb()">
+ <label>Tagline</label><input value="${esc(sel.tag)}" ${can?'':'disabled'} oninput="proj(${sel.id}).tag=this.value;pvb()"><label>Primary colour</label><input type="color" value="${sel.color}" ${can?'':'disabled'} oninput="proj(${sel.id}).color=this.value;pvb()" style="height:42px">
+ <div style="margin-top:14px">${can?`<button class="btn p" onclick="toast('Brand Kit saved')">${T('save')}</button>`:''}</div></div>
+ <div class="card"><h2>Live preview</h2><div id="pvb">${poster(0,{h:'Happy Dussehra',m:'Wishing everyone a joyful Dussehra.'},sel)}</div></div></div>
+ <div class="card"><h2>Post fields for ${esc(sel.name)}</h2><p class="lbl">Extra details on each post, like lead fields in the CRM. Tick "Show as column" to see it in History.</p>
+ <table><tr><th>Field</th><th>Show as column</th><th></th></tr>${sel.fields.map((f,i)=>`<tr><td>${esc(f.l)}</td><td><input type="checkbox" ${f.col?'checked':''} ${can?'':'disabled'} onchange="proj(${sel.id}).fields[${i}].col=this.checked;S.cols['f_'+'${f.k}']=this.checked"></td><td>${can?`<button class="btn sm bad2" onclick="ask('Delete the field \\'${esc(f.l)}\\'?',()=>{proj(${sel.id}).fields.splice(${i},1);toast('Field deleted')})">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="3" class="lbl">No extra fields yet.</td></tr>'}</table>
+ ${can?`<div class="row" style="margin-top:12px"><input id="nf" placeholder="New field name, e.g. Offer code" style="flex:1"><button class="btn" onclick="addField(${sel.id})">Add field</button></div>`:''}</div>`},
+
+team:()=>{const ps=S.projects.filter(p=>p.bid==S.bid),ppl=S.people.filter(x=>x.bid==S.bid);
+ return `<p class="sub">${T('h_team')}</p><div class="card"><h2>Add person</h2><div class="row"><input id="pn" placeholder="Name" style="flex:1"><input id="pe" placeholder="Email" style="flex:1"><button class="btn p" onclick="addPerson()">Add content creator</button></div></div>
+ <div class="card wrapx"><table><tr><th>Person</th><th>Role</th><th>Projects</th><th>CRM</th></tr>${ppl.map(x=>`<tr><td><b>${esc(x.name)}</b><br><span class="lbl">${esc(x.email)}</span></td><td>${x.role}</td><td>${x.role=='Business Owner'?'All projects':ps.map(p=>`<label class="chk"><input type="checkbox" ${x.pids.includes(p.id)?'checked':''} onchange="assign(${x.id},${p.id},this.checked)"> ${esc(p.name)}</label>`).join('')}</td><td>${S.integ.on&&S.integ.projects?`<span class="pill ${x.crm?'blue':'gray'}">${x.crm?'Same email in CRM':'Not in CRM'}</span>`:'<span class="pill gray">Standalone</span>'}</td></tr>`).join('')}</table></div>`},
+
+lib:()=>{const cats=['All',...new Set(S.tpls.map(t=>t.cat))];const l=S.tpls.map((t,i)=>[t,i]).filter(([t])=>t.on&&(S.tcat=='All'||t.cat==S.tcat)&&t.n.toLowerCase().includes(S.tq.toLowerCase()));const pr=proj(S.draft.pid);
+ return `<p class="sub">${T('h_lib')}</p><div class="bar"><div><label>${T('search')}</label><input value="${esc(S.tq)}" oninput="S.tq=this.value;draw();document.querySelector('#view input').focus()"></div><div><label>Category</label><select onchange="S.tcat=this.value;draw()">${cats.map(c=>`<option ${c==S.tcat?'selected':''}>${c}</option>`).join('')}</select></div><div><label>Project</label><select onchange="S.draft.pid=+this.value;draw()">${visProjects().map(p=>`<option value="${p.id}" ${p.id==S.draft.pid?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div></div>
+ <div class="grid g4">${l.map(([t,i])=>`<div class="tcard ${S.draft.t==i?'sel':''}" onclick="pick(${i});go('edit')">${poster(i,t,pr)}<div style="padding:8px 4px 2px"><b>${esc(t.n)}</b> <span class="lbl">· ${t.cat}</span></div></div>`).join('')||'<p class="lbl">No template matches.</p>'}</div>`},
+
+edit:()=>{const d=S.draft,pr=proj(d.pid),isC=S.role=='creator';const blocked=(d.fb&&!pr.fb)||(d.ig&&!pr.ig);
+ return `<p class="sub">${T('h_edit')}</p><div class="grid g2"><div class="card"><label>Project</label><select onchange="S.draft.pid=+this.value;draw()">${visProjects().map(p=>`<option value="${p.id}" ${p.id==d.pid?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
+ <label>Heading</label><input value="${esc(d.h)}" oninput="S.draft.h=this.value;pv()"><label>Message</label><textarea rows="2" oninput="S.draft.m=this.value;pv()">${esc(d.m)}</textarea>
+ <label>Caption</label><textarea rows="2" oninput="S.draft.c=this.value">${esc(d.c)}</textarea><label>Hashtags</label><input value="${esc(d.tags)}" oninput="S.draft.tags=this.value">
+ ${pr.fields.map(f=>`<label>${esc(f.l)} <span class="lbl">(project field)</span></label><input oninput="S.draft['f_${f.k}']=this.value">`).join('')}
+ <label>Publish to</label><div class="row"><label style="margin:0"><input type="checkbox" ${d.fb?'checked':''} onchange="S.draft.fb=this.checked;draw()"> Facebook ${cp(pr.fb)}</label><label style="margin:0"><input type="checkbox" ${d.ig?'checked':''} onchange="S.draft.ig=this.checked;draw()"> Instagram ${cp(pr.ig)}</label></div>
+ ${blocked?`<div class="note w">A selected account is not connected for this project. ${S.role=='owner'?'<a href="#" onclick="go(\'conn\');return false">Connect it first</a>.':'Ask the Business Owner to connect it.'}</div>`:''}
+ <div class="row" style="margin-top:14px"><button class="btn" onclick="savePost('Draft')">${T('draft')}</button>${isC?`<button class="btn" onclick="savePost('In review')">${T('approval')} <span class="pill blue">Phase 2</span></button>`:''}<button class="btn p" ${S.busy||(!d.fb&&!d.ig)||blocked||isC?'disabled':''} onclick="publish()">🚀 ${T('publish')}</button></div>
+ ${isC?'<div class="note">Content Creators send posts for approval. The Business Owner can allow direct publishing per business.</div>':''}</div>
+ <div><div class="card"><h2>Live preview</h2><div id="pv">${poster(d.t,d,pr)}</div></div>${S.log.length?`<div class="card log"><h2>Publish status</h2>${S.log.map(x=>`<div>${x}</div>`).join('')}</div>`:''}</div></div>`},
+
+today:()=>{const l=visPosts().filter(p=>p.due!==null&&p.due<=0&&p.stage!='Published').sort((a,b)=>a.due-b.due);
+ return `<p class="sub">${T('h_today')}</p>${l.length?`<div class="card wrapx"><table><tr><th>Post</th><th>Project</th><th>Due</th><th>Stage</th><th></th></tr>${l.map(p=>`<tr><td><b>${esc(p.h)}</b></td><td>${esc(proj(p.pid).name)}</td><td>${p.due<0?'<span class="pill bad">Overdue</span>':'Today'}</td><td><span class="pill ${stCls(p.stage)}">${p.stage}</span></td>
+ <td class="row">${p.stage=='In review'?`<button class="btn sm ok2" onclick="approvePost(${p.id})">${T('approve')}</button>`:''}${p.stage=='Approved'||p.stage=='Scheduled'?`<button class="btn sm p" onclick="pubExisting(${p.id})">${T('publish')}</button>`:''}<button class="btn sm" onclick="snooze(${p.id})">${T('snooze')}</button><button class="btn sm" onclick="ask('Skip this post?',()=>{postById(${p.id}).due=null;toast('Skipped')})">${T('skip')}</button></td></tr>`).join('')}</table></div>`:'<div class="card">Nothing due. 🎉</div>'}`},
+
+board:()=>`<p class="sub">${T('h_board')}</p><div class="kan">${STAGES.map(st=>`<div class="col" ondragover="event.preventDefault()" ondrop="dropTo(event,'${st.k}')"><h4><i style="background:${st.c}"></i>${st.k} <span class="lbl">${visPosts().filter(p=>p.stage==st.k).length}</span></h4>
+ ${visPosts().filter(p=>p.stage==st.k).map(p=>`<div class="kc" draggable="true" ondragstart="event.dataTransfer.setData('t','${p.id}')"><b>${esc(p.h)}</b><br><span class="lbl">${esc(proj(p.pid).name)} · ${dayLbl(p.d)}</span>${p.fb=='fail'||p.ig=='fail'?'<br><span class="pill bad">Failed on a platform</span>':''}${p.stage!='Published'?`<br><select onchange="moveTo(${p.id},this.value)">${STAGES.filter(s=>s.k!='Published').map(s=>`<option ${s.k==p.stage?'selected':''}>${s.k}</option>`).join('')}</select>`:''}</div>`).join('')}</div>`).join('')}</div>
+ <div class="note">New posts start in Draft. Published and Failed are set only by the system. Moving to Approved needs the Business Owner.</div>`,
+
+hist:()=>{const f=S.hf,fl=customCols();let l=visPosts().filter(p=>(f.pid=='all'||p.pid==+f.pid)&&(f.st=='all'||status(p)==f.st)&&(!f.q||p.h.toLowerCase().includes(f.q.toLowerCase()))&&(!f.from||dayStr(p.d)>=f.from)&&(!f.to||dayStr(p.d)<=f.to)).sort((a,b)=>b.d-a.d);
+ const C=S.cols;
+ const cs=[['Post',p=>`<b>${esc(p.h)}</b>`],C.proj&&['Project',p=>esc(proj(p.pid).name)],C.fb&&['Facebook',p=>res(p.fb)],C.ig&&['Instagram',p=>res(p.ig)+(p.ig=='fail'?` <button class="btn sm" onclick="retry(${p.id})">${T('retry')}</button>`:'')],C.status&&['Status',p=>`<span class="pill ${stCls(status(p))}">${status(p)}</span>`],C.when&&['When',p=>dayLbl(p.d)],C.by&&['By',p=>esc(person(p.by).name)],C.leads&&['Leads',p=>S.integ.on&&S.integ.leads?(p.leads||'—'):'<span class="lbl">CRM off</span>'],...fl.filter(x=>C['f_'+x.k]).map(x=>[x.l,p=>esc(p.v[x.k]||'—')]),['',p=>p.stage=='Published'?`<button class="btn sm" onclick="S.leadFor=${p.id};draw()">+ Add as lead</button>`:'']].filter(Boolean);
+ return `<p class="sub">${T('h_hist')}</p><div class="bar"><div style="flex:1"><label>${T('search')}</label><input value="${esc(f.q)}" oninput="S.hf.q=this.value;draw();const i=document.querySelector('#view input');i.focus();i.setSelectionRange(99,99)"></div>
+ <div><label>Project</label><select onchange="S.hf.pid=this.value;draw()"><option value="all">${T('all')}</option>${visProjects().map(p=>`<option value="${p.id}" ${f.pid==p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+ <div><label>Status</label><select onchange="S.hf.st=this.value;draw()">${['all','Published','Partially Published','Failed','Draft','In review','Approved','Scheduled'].map(s=>`<option value="${s}" ${f.st==s?'selected':''}>${s=='all'?T('all'):s}</option>`).join('')}</select></div>
+ <div><label>From</label><input type="date" value="${f.from}" onchange="S.hf.from=this.value;draw()"></div><div><label>To</label><input type="date" value="${f.to}" onchange="S.hf.to=this.value;draw()"></div>
+ <button class="btn" onclick="S.hf={q:'',st:'all',pid:'all',from:'',to:''};draw()">${T('clear')}</button>
+ <div class="dd"><button class="btn" onclick="S.dd=!S.dd;draw()">▦ ${T('columns')}</button>${S.dd?`<div class="ddm">${colList().map(([k,l])=>`<label><input type="checkbox" ${C[k]?'checked':''} onchange="S.cols['${k}']=this.checked;draw()"> ${esc(l)}</label>`).join('')}<div class="lbl" style="margin-top:6px">Saved for you only</div></div>`:''}</div></div>
+ <div class="card wrapx"><table><tr>${cs.map(c=>`<th>${c[0]}</th>`).join('')}</tr>${l.map(p=>`<tr>${cs.map(c=>`<td>${c[1](p)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${cs.length}" class="lbl">No posts match these filters.</td></tr>`}</table></div>`},
+
+dash:()=>{const r=S.range,ps=visPosts(),inR=ps.filter(p=>p.stage=='Published'&&p.d>-r);const pub=inR.filter(p=>status(p)=='Published').length,part=inR.filter(p=>status(p)!='Published').length;
+ const lead=inR.reduce((a,p)=>a+p.leads,0),showL=S.integ.on&&S.integ.leads&&lead>0;
+ return `<p class="sub">${T('h_dash')}</p><div class="bar"><div><label>Dates</label><select onchange="S.range=+this.value;draw()">${[[1,'Today'],[7,'Last 7 days'],[30,'Last 30 days']].map(x=>`<option value="${x[0]}" ${r==x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></div></div>
+ <div class="grid g4">${stat(pub,'Published')}${stat(part,'Partial or failed')}${stat(ps.filter(p=>p.stage=='In review').length,'Waiting approval',"go('board')")}${stat(dueCount(),'Due today',"go('today')")}</div>
+ ${showL?`<div class="grid g4">${stat(lead,'Leads sent to CRM')}</div>`:''}
+ <div class="card wrapx"><h2>By project</h2><table><tr><th>Project</th><th>Published</th><th>Needs attention</th>${showL?'<th>Leads</th>':''}</tr>${visProjects().map(pr=>{const x=inR.filter(p=>p.pid==pr.id);return `<tr><td><b>${esc(pr.name)}</b></td><td>${x.filter(p=>status(p)=='Published').length}</td><td>${x.filter(p=>status(p)!='Published').length}</td>${showL?`<td>${x.reduce((a,p)=>a+p.leads,0)}</td>`:''}</tr>`}).join('')}</table>
+ ${showL?'':'<div class="note">Lead numbers appear only when Aadi Connect is on and a lead really arrived, never as zero placeholders.</div>'}</div>`},
+
+conn:()=>`<p class="sub">${T('h_conn')}</p>${visProjects().map(pr=>`<div class="card"><h2>${esc(pr.name)}</h2><div class="grid g2"><div class="acct"><div class="ic" style="background:#1877f2">f</div><div style="flex:1"><b>Facebook Page</b><br><span class="lbl">${esc(pr.fb||'Not linked')}</span></div>${cp(pr.fb)}</div><div class="acct"><div class="ic" style="background:var(--grad)">IG</div><div style="flex:1"><b>Instagram</b><br><span class="lbl">${esc(pr.ig||'Not linked')}</span></div>${cp(pr.ig)}</div></div>
+ <div class="row" style="margin-top:14px"><button class="btn p" onclick="S.draft.pid=${pr.id};S.step=1;draw()">${pr.ig?'Reconnect':'Connect with Facebook'}</button>${pr.fb?`<button class="btn" onclick="ask('Disconnect accounts of ${esc(pr.name).replace(/'/g,'')}?',()=>{proj(${pr.id}).fb=proj(${pr.id}).ig=null;toast('Disconnected')})">Disconnect</button>`:''}</div></div>`).join('')}<div class="note">Instagram must be a Professional (Business or Creator) account linked to a Facebook Page. Tokens are stored encrypted per project and never shown.</div>`,
+
+/* ---- Super Admin / Marketing ---- */
+businesses:()=>`<p class="sub">Create a business, then its Business Owner first, then the other people. Suspend or activate any time.</p>
+ <div class="card"><h2>Add business</h2><div class="row"><input id="nn" placeholder="Business name" style="flex:2"><select id="nt" style="flex:1"><option>School</option><option>Clinic</option><option>Retail</option></select><button class="btn p" onclick="addBiz()">Create business</button></div></div>
+ <div class="card wrapx"><table><tr><th>Business</th><th>Type</th><th>Projects</th><th>Aadi Connect</th><th>Status</th><th></th></tr>${S.businesses.map(b=>`<tr><td><b>${esc(b.name)}</b></td><td>${b.type}</td><td>${S.projects.filter(p=>p.bid==b.id).length}</td><td><span class="pill ${b.crm&&S.integ.on?'blue':'gray'}">${b.crm&&S.integ.on?'Linked to CRM':'Standalone'}</span></td><td><span class="pill ${b.active?'ok':'warn'}">${b.active?'Active':'Suspended'}</span></td>
+ <td class="row"><button class="btn sm" onclick="S.bid=${b.id};setRole('owner')">Open as owner →</button><button class="btn sm" onclick="ask('${b.active?'Suspend':'Activate'} ${esc(b.name).replace(/'/g,'')}?',()=>{S.businesses.find(x=>x.id==${b.id}).active=!${b.active};toast('Updated')})">${b.active?'Suspend':'Activate'}</button></td></tr>`).join('')}</table></div>`,
+
+tpls:()=>`<p class="sub">Marketing team uploads designs and marks the boxes clients may edit. Publish makes a template visible to clients.</p>
+ <div class="grid g4">${S.tpls.map((t,i)=>`<div class="card" style="padding:12px">${poster(i,t,{name:'Your Brand',tag:'tagline',color:'#7c3aed'})}<div style="margin:10px 0 6px"><b>${esc(t.n)}</b><br><span class="lbl">${t.cat}</span></div><div class="row"><span class="pill ${t.on?'ok':'warn'}">${t.on?'Published':'Draft'}</span><button class="btn sm" onclick="${t.on?`ask('Unpublish ${esc(t.n)}? Clients will no longer see it.',()=>{S.tpls[${i}].on=false;toast('Unpublished')})`:`S.tpls[${i}].on=true;toast('Published');draw()`}">${t.on?'Unpublish':'Publish'}</button></div></div>`).join('')}</div>`,
+
+camp:()=>{const rows=S.projects.map(pr=>{const x=S.posts.filter(p=>p.pid==pr.id&&p.stage=='Published');return [pr,x.length,x.reduce((a,p)=>a+p.leads,0)]});
+ return `<p class="sub">Read only. Posts and leads by project, using the CRM source "Social".</p><div class="card wrapx"><table><tr><th>Project</th><th>Posts published</th><th>Leads from posts</th></tr>${rows.map(r=>`<tr><td><b>${esc(r[0].name)}</b></td><td>${r[1]}</td><td>${S.integ.on&&S.integ.leads?r[2]:'—'}</td></tr>`).join('')}</table></div>`},
+
+integ:()=>{const g=S.integ;return `<p class="sub">Aadi Connect links Aadi Social with Aadi CRM for projects, people and leads. Each product keeps its own database and login, and works alone when this is off.</p>
+ <div class="grid g2"><div class="card"><h2>Connection to Aadi CRM</h2><div class="row" style="margin-bottom:8px"><span class="pill ${g.on?'ok':'gray'}">${g.on?'Connected':'Off (standalone)'}</span><label class="chk" style="margin:0"><input type="checkbox" ${g.on?'checked':''} onchange="S.integ.on=this.checked;toast(this.checked?'Aadi Connect on':'Standalone mode: both products keep working');draw()"> Aadi Connect on</label></div>
+ <label>CRM address</label><input value="${esc(g.url)}" disabled><label>Integration key (created in the CRM, per business)</label><input value="••••••••••••••••" disabled>
+ <label>What is shared</label><label class="chk"><input type="checkbox" ${g.projects?'checked':''} ${g.on?'':'disabled'} onchange="S.integ.projects=this.checked;draw()"> Projects and people (CRM → Social)</label><br><label class="chk"><input type="checkbox" ${g.leads?'checked':''} ${g.on?'':'disabled'} onchange="S.integ.leads=this.checked;draw()"> Leads from posts (Social → CRM)</label><br><label class="chk"><input type="checkbox" ${g.back?'checked':''} ${g.on?'':'disabled'} onchange="S.integ.back=this.checked;draw()"> Lead status back to the post (CRM → Social)</label>
+ <div class="row" style="margin-top:12px"><button class="btn" ${g.on?'':'disabled'} onclick="toast('Connection OK (demo)')">Test connection</button></div>
+ <div class="note">No tokens, passwords or social credentials ever leave Aadi Social. Messages are signed, repeated ones are ignored, and failed ones are retried.</div></div>
+ <div class="card"><h2>Import from CRM</h2>${g.on&&g.projects?`<table><tr><th>CRM project</th><th>In Social</th></tr>${S.projects.filter(p=>p.crm).map(p=>`<tr><td>${esc(p.name)} <span class="lbl">${p.crm}</span></td><td><span class="pill ok">Linked</span></td></tr>`).join('')}${S.crmOnly.map((c,i)=>`<tr><td>${esc(c.name)} <span class="lbl">${c.id}</span></td><td><button class="btn sm p" onclick="importProj(${i})">Create in Social</button></td></tr>`).join('')}</table><p class="lbl">People are matched by email. Roles are set in each product separately.</p>`:'<p class="lbl">Not connected. Social works on its own; projects and people are created here.</p>'}</div></div>
+ <div class="grid g2"><div class="card wrapx"><h2>Leads sent to the CRM</h2>${g.on&&g.leads?`<table><tr><th>CRM no.</th><th>Name</th><th>From post</th><th>CRM stage</th></tr>${S.crmLeads.map(l=>`<tr><td>${l.no}</td><td>${esc(l.name)}<br><span class="lbl">${esc(l.phone)}</span></td><td>${esc(l.post)}</td><td><span class="pill blue">${g.back?l.stage:'—'}</span></td></tr>`).join('')}</table>`:'<p class="lbl">Lead sharing is off.</p>'}</div>
+ <div class="card log"><h2>Sync log</h2>${S.sync.map(s=>`<div><b>${s.w}</b> · ${esc(s.e)}</div>`).join('')}</div></div>`},
+
+meta:()=>`<p class="sub">Aadi owns a single Meta developer app. Each project authorises it for its own Page and Instagram account.</p>
+ <div class="card"><h2>How Instagram connects</h2><div class="flow">${[['1 · Click Connect','Redirect to Facebook login with our app ID and HTTPS callback.'],['2 · Approve','Grant Page and Instagram publish permissions.'],['3 · Callback + code','Server swaps the code for a long-lived token.'],['4 · Pick Page + IG','Instagram Professional account linked to a Page.'],['5 · Store encrypted','Saved against business and project, never shown.']].map(x=>`<div class="fs"><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
+ <div class="note">Publish: render PNG → signed public URL → Facebook Page API and Instagram Content Publish. An idempotency key prevents duplicates on retry.</div></div>
+ <div class="grid g2"><div class="card"><h2>Permissions requested</h2>${['pages_show_list','pages_manage_posts','pages_read_engagement','instagram_basic','instagram_content_publish'].map(p=>`<div class="perm">🔑 <code>${p}</code></div>`).join('')}</div>
+ <div class="card"><h2>Go-live checklist</h2>${[['Create Meta developer app',1],['Test Page + IG Professional account',1],['HTTPS redirect URIs',1],['Meta App Review',0],['Business verification',0],['Privacy policy + data deletion URL',0]].map(x=>`<div class="perm"><span class="pill ${x[1]?'ok':'warn'}">${x[1]?'Done':'Pending'}</span>${x[0]}</div>`).join('')}</div></div>`
+};
+
+/* ---------- actions ---------- */
+function customCols(){const seen={},out=[];visProjects().forEach(p=>p.fields.forEach(f=>{if(!seen[f.k]){seen[f.k]=1;out.push(f)}}));return out}
+function colList(){return [['proj','Project'],['fb','Facebook'],['ig','Instagram'],['status','Status'],['when','When'],['by','Created by'],['leads','Leads'],...customCols().map(f=>['f_'+f.k,f.l])]}
+const postById=id=>S.posts.find(p=>p.id==id);
+function pvb(){const pr=proj(S.draft.pid&&visPids().includes(S.draft.pid)?S.draft.pid:visPids()[0]);$('pvb').innerHTML=poster(0,{h:'Happy Dussehra',m:'Wishing everyone a joyful Dussehra.'},pr)}
+function pick(i){const t=S.tpls[i];Object.assign(S.draft,{t:i,h:t.h,m:t.m})}
+function pv(){$('pv').innerHTML=poster(S.draft.t,S.draft,proj(S.draft.pid))}
+function addField(pid){const v=$('nf').value.trim();if(!v)return toast('Enter a field name');proj(pid).fields.push({k:'f'+Date.now(),l:v,col:false});toast('Field added');draw()}
+function addPerson(){const n=$('pn').value.trim(),e=$('pe').value.trim();if(!n||!/\S+@\S+\.\S+/.test(e))return toast('Enter a name and a valid email');S.people.push({id:S.people.length+1,bid:S.bid,name:n,email:e,role:'Content Creator',pids:[],crm:S.integ.on&&/smartkidz|clinic/.test(e)});toast('Person added. Assign projects below.');draw()}
+function assign(pe,pr,on){const x=person(pe);x.pids=on?[...new Set([...x.pids,pr])]:x.pids.filter(i=>i!=pr);toast('Assignment saved')}
+function addBiz(){const n=$('nn').value.trim();if(!n)return toast('Enter the business name');S.businesses.push({id:S.businesses.length+1,name:n,type:$('nt').value,active:true,crm:false});toast('Business created. Create its Business Owner next.');draw()}
+function importProj(i){const c=S.crmOnly.splice(i,1)[0];S.projects.push({id:S.projects.length+1,bid:1,name:c.name,tag:'Your tagline',color:'#ec4899',fb:null,ig:null,crm:c.id,fields:[]});S.sync.unshift({w:'Just now',e:`Imported ${c.name} from CRM`});toast('Project created from CRM');draw()}
+function savePost(stage){const d=S.draft;S.posts.unshift({id:S.nextPost++,pid:d.pid,t:d.t,h:d.h,m:d.m,stage,fb:'-',ig:'-',by:meId()||1,d:0,due:0,leads:0,v:{}});toast(stage=='Draft'?'Draft saved':'Sent for approval');go(stage=='Draft'?'hist':'today')}
+function approvePost(id){if(S.role!='owner')return toast('Only the Business Owner can approve');postById(id).stage='Approved';toast('Approved');draw()}
+function snooze(id){postById(id).due=(postById(id).due<0?0:postById(id).due)+1;toast('Snoozed to tomorrow');draw()}
+function moveTo(id,st){if(st=='Approved'&&S.role!='owner'){toast('Only the Business Owner can approve');return draw()}postById(id).stage=st;toast('Moved to '+st);draw()}
+function dropTo(e,st){e.preventDefault();const id=+e.dataTransfer.getData('t'),p=postById(id);if(!p||st=='Published'||p.stage=='Published')return toast('Published is set by the system');moveTo(id,st)}
+function retry(id){const p=postById(id);S.busy=true;toast('Retrying Instagram with the same idempotency key…');setTimeout(()=>{p.ig='ok';S.busy=false;toast('Instagram published. No duplicate created.');draw()},900)}
+function runPublish(post,then){const pr=proj(post.pid),f=post.fb,i=post.ig;S.busy=true;S.log=[];
+ const st=['⏳ Saved and queued (idempotency key set)','🖼️ Rendering final PNG with the project Brand Kit'];if(f)st.push('✅ Facebook Page: published');if(i)st.push('✅ Instagram: published');
+ st.forEach((x,k)=>setTimeout(()=>{S.log.push(x);if(k==st.length-1){S.busy=false;then();toast('Published. Post link saved in History.')}draw()},650*(k+1)))}
+function publish(){const d=S.draft,pr=proj(d.pid);if((d.fb&&!pr.fb)||(d.ig&&!pr.ig))return draw();const v={};pr.fields.forEach(f=>v[f.k]=d['f_'+f.k]||'');
+ runPublish({pid:d.pid,fb:d.fb,ig:d.ig},()=>S.posts.unshift({id:S.nextPost++,pid:d.pid,t:d.t,h:d.h,m:d.m,stage:'Published',fb:d.fb?'ok':'skip',ig:d.ig?'ok':'skip',by:meId()||1,d:0,due:null,leads:0,v}))}
+function pubExisting(id){const p=postById(id),pr=proj(p.pid);if(!pr.fb&&!pr.ig)return toast('Connect an account first');S.busy=true;toast('Rendering and publishing…');setTimeout(()=>{p.stage='Published';p.fb=pr.fb?'ok':'skip';p.ig=pr.ig?'ok':'skip';p.due=null;p.d=0;S.busy=false;toast('Published');draw()},900)}
+function addLead(){const n=$('ln').value.trim(),ph=$('lp').value.trim();if(!n||!/^\d{10}$/.test(ph))return toast('Enter the name and a 10-digit mobile number');const p=postById(S.leadFor);
+ S.crmLeads.unshift({no:'CRM-L-'+(1043+S.crmLeads.length),name:n,phone:ph.slice(0,2)+'•••••'+ph.slice(-3),post:p.h,pid:p.pid,stage:'New'});p.leads++;S.sync.unshift({w:'Just now',e:`Lead ${n} sent to CRM from post "${p.h}"`});S.leadFor=null;toast('Lead sent to the CRM. It will follow the CRM rules.');draw()}
+
+/* ---------- modals ---------- */
+function connectSel(id){const pr=proj(id),n=S.pg?pr.name+' 2':pr.name;pr.fb=n;pr.ig='@'+n.toLowerCase().replace(/[^a-z0-9]/g,'');S.step=4;draw()}
+function CONF(){return `<div class="ov"><div class="modal"><h2 style="margin:0 0 8px">Please confirm</h2><p>${esc(S.confirm.msg)}</p><div class="row"><button class="btn p" onclick="yes()">${T('yes')}</button><button class="btn" onclick="S.confirm=null;draw()">${T('cancel')}</button></div></div></div>`}
+function LEAD(){const p=postById(S.leadFor),on=S.integ.on&&S.integ.leads;return `<div class="ov"><div class="modal"><h2 style="margin:0 0 4px">Add as lead</h2><p class="lbl">From post “${esc(p.h)}” · ${esc(proj(p.pid).name)} · source: Social</p>
+ ${on?`<label>Name</label><input id="ln" placeholder="Person who enquired"><label>Mobile</label><input id="lp" inputmode="numeric" maxlength="10" placeholder="10 digits"><div class="note">The CRM checks duplicates, applies its required fields and assigns the owner.</div>`:'<div class="note w">Aadi CRM is not connected for lead sharing. Turn on Aadi Connect (Super Admin) to send leads.</div>'}
+ <div class="row" style="margin-top:14px"><button class="btn p" ${on?'':'disabled'} onclick="addLead()">Send to CRM</button><button class="btn" onclick="S.leadFor=null;draw()">${T('cancel')}</button></div></div></div>`}
+function M(){const s=S.step,pr=proj(S.draft.pid),h=`<div class="steps">${[1,2,3,4].map(i=>`<i class="${i<=s?'on':''}"></i>`).join('')}</div>`;
+ const pgs=[{p:pr.name,i:'@'+pr.name.toLowerCase().replace(/[^a-z]/g,'')},{p:pr.name+' 2',i:'@'+pr.name.toLowerCase().replace(/[^a-z]/g,'')+'2'}];
+ const b=['',
+ `${h}<h2 style="margin:0 0 6px">Connect Facebook + Instagram</h2><p class="sub">For ${esc(pr.name)}. You will be sent to Facebook to approve access for Aadi Social.</p><button class="btn p" onclick="S.step=2;draw()">Continue to Facebook</button> <button class="btn" onclick="S.step=0;draw()">${T('cancel')}</button>`,
+ `<div class="fb">facebook</div>${h}<b>Aadi Social wants to access:</b>${['Show your Pages','Publish posts to your Page','Access your Instagram account','Publish photos to Instagram'].map(x=>`<div class="perm">✅ ${x}</div>`).join('')}<div class="row" style="margin-top:14px"><button class="btn p" onclick="S.step=3;draw()">Continue</button><button class="btn" onclick="S.step=0;draw()">${T('cancel')}</button></div>`,
+ `${h}<b>Choose the Page to connect</b><p class="sub">Its linked Instagram account comes with it.</p>${pgs.map((x,i)=>`<label class="perm" style="margin:0;cursor:pointer;color:var(--text)"><input type="radio" name="pg" ${i==S.pg?'checked':''} onchange="S.pg=${i}"><span><b>${esc(x.p)}</b><br><span class="lbl">Instagram ${esc(x.i)}</span></span></label>`).join('')}<div style="margin-top:14px"><button class="btn p" onclick="connectSel(${pr.id})">Connect selected</button></div>`,
+ `${h}<h2 style="margin:0 0 6px">✅ Connected</h2><p class="sub">Access token saved encrypted for this project. You can now publish.</p><button class="btn p" onclick="S.step=0;go('edit')">Go to Create post</button>`][s];
+ return `<div class="ov"><div class="modal">${b}</div></div>`}
+
+setRole('owner');
+</script>
+</body>
+</html>
