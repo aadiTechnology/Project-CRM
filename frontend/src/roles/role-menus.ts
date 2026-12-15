@@ -3,7 +3,7 @@
 export type WorksLike = 'SALESPERSON' | 'MARKETING'
 
 export const WORKS_LIKE_MENUS: Record<WorksLike, string[]> = {
-  SALESPERSON: ['Reminders', 'Templates', 'Leads', 'Pipeline', 'Follow-ups', 'KPIs'],
+  SALESPERSON: ['Reminders', 'Leads', 'Pipeline', 'Follow-ups', 'KPIs'],
   MARKETING: ['Campaigns'],
 }
 
@@ -22,7 +22,6 @@ export const MATRIX_COLUMNS = [
   'Leads',
   'Pipeline',
   'Reminders',
-  'Templates',
   'Follow-ups',
   'KPIs',
   'Import',
@@ -36,15 +35,14 @@ export type MatrixColumn = (typeof MATRIX_COLUMNS)[number]
 /** Fixed menus for the four product roles. */
 export const SYSTEM_ROLE_MENUS: Record<string, string[]> = {
   SUPER_ADMIN: ['Businesses', 'Plans', 'Projects', 'Users', 'Roles', 'Team'],
-  BUSINESS_OWNER: ['Home', 'Projects', 'Team', 'Templates', 'Leads', 'Pipeline', 'Follow-ups', 'KPIs'],
+  BUSINESS_OWNER: ['Home', 'Projects', 'Team', 'Leads', 'Pipeline', 'Follow-ups', 'KPIs'],
   MARKETING: ['Campaigns'],
-  SALESPERSON: ['Projects', 'Templates', 'Reminders', 'Leads', 'Pipeline', 'Follow-ups', 'KPIs'],
+  SALESPERSON: ['Projects', 'Reminders', 'Leads', 'Pipeline', 'Follow-ups', 'KPIs'],
 }
 
 /** Map a friendly menu tick to API permission keys when creating a custom role. */
 export const MENU_TO_PERMISSIONS: Record<string, string[]> = {
   Reminders: ['features.read'],
-  Templates: ['features.read'],
   Leads: ['features.read', 'leads.read', 'leads.create', 'leads.update'],
   Pipeline: ['features.read', 'leads.read', 'leads.update'],
   'Follow-ups': ['features.read'],
@@ -58,7 +56,7 @@ export function menusFromPermissions(keys: readonly string[]): string[] {
   if (set.has('leads.create') || set.has('leads.read')) menus.push('Leads')
   if (set.has('leads.read') && set.has('leads.update')) menus.push('Pipeline')
   if (set.has('leads.read')) {
-    for (const menu of ['Reminders', 'Templates', 'Follow-ups', 'KPIs']) menus.push(menu)
+    for (const menu of ['Reminders', 'Follow-ups', 'KPIs']) menus.push(menu)
   }
   if (set.has('features.read') && !set.has('leads.read')) menus.push('Campaigns')
   return [...new Set(menus)]

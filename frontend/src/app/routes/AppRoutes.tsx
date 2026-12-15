@@ -13,7 +13,6 @@ import { ProjectsPage } from '../../projects/pages/ProjectsPage'
 import { RemindersPage } from '../../reminders/pages/RemindersPage'
 import { RolesPage } from '../../roles/pages/RolesPage'
 import { TeamPage } from '../../team/pages/TeamPage'
-import { TemplatesPage } from '../../templates/pages/TemplatesPage'
 import { UsersPage } from '../../users/pages/UsersPage'
 import { ForgotPasswordPage } from '../../auth/pages/ForgotPasswordPage'
 import { LoginPage } from '../../auth/pages/LoginPage'
@@ -70,14 +69,7 @@ export function AppRoutes() {
         />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="team" element={<TeamPage />} />
-        <Route
-          path="templates"
-          element={
-            <RoleRoute roles={['BUSINESS_OWNER', 'SALESPERSON']}>
-              <TemplatesPage />
-            </RoleRoute>
-          }
-        />
+        <Route path="templates" element={<Navigate to="/app" replace />} />
         <Route path="leads" element={<LeadsPage />} />
         <Route path="lead-fields" element={<LeadFieldsPage />} />
         <Route path="pipeline" element={<PipelinePage />} />

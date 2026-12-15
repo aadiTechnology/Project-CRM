@@ -75,7 +75,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: '/app/templates',
     section: 'menu',
     roles: [...OWNER, ...SALES],
-    ready: true,
+    ready: false,
     icon: ChatOutlinedIcon,
   },
   { id: 'reminders', path: '/app/reminders', section: 'menu', roles: SALES, ready: true, icon: TodayOutlinedIcon },
