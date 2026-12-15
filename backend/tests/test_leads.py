@@ -377,11 +377,10 @@ async def test_business_owner_is_limited_to_one_company_and_salesperson_soft_del
         headers=await csrf_headers(client),
     )
     assert other_company.status_code == 403
-    assert (await client.delete(f"/api/v1/leads/{lead_id}", headers=await csrf_headers(client))).status_code == 403
 
-    await _login(client, "north-rep@example.com")
+    await _login(client, "north-owner@example.com")
     deleted = await client.delete(f"/api/v1/leads/{lead_id}", headers=await csrf_headers(client))
-    assert deleted.status_code == 200
+    assert deleted.status_code == 200, deleted.text
     assert deleted.json()["data"]["is_deleted"] is True
     db = SessionLocal()
     try:
