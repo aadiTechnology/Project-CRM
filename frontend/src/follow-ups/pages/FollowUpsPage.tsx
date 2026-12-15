@@ -106,6 +106,7 @@ export function FollowUpsPage() {
   const phone = useMediaQuery(theme.breakpoints.down('md'))
   const { user } = useAuth()
   const canUpdate = Boolean(user?.permissions.includes('leads.update'))
+  const canAssign = Boolean(user?.permissions.includes('leads.assign'))
   const canDelete = Boolean(user?.permissions.includes('leads.delete'))
 
   const [items, setItems] = useState<Lead[]>([])
@@ -492,6 +493,7 @@ export function FollowUpsPage() {
       <ReminderLeadDrawer
         lead={drawerLead}
         canUpdate={canUpdate}
+        canAssign={canAssign}
         canDelete={canDelete}
         plan={plan}
         onClose={() => setDrawerLeadId(null)}

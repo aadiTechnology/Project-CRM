@@ -124,17 +124,25 @@ def patch_salesperson(
     summary="Remove a salesperson",
     description=(
         "A Business Owner deactivates a salesperson in their company. "
-        "The account is kept. This fails while that person still owns leads."
+        "The account is kept. When the salesperson still owns leads, pass "
+        "reassign_to_user_id to move every lead to another salesperson first."
     ),
-    responses=error_responses(401, 403, 404, 409),
+    responses=error_responses(401, 403, 404, 409, 422),
 )
 def delete_salesperson(
     user_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
     actor: User = Depends(get_current_user),
+    reassign_to_user_id: uuid.UUID | None = Query(default=None),
 ) -> ApiResponse[TeamBoardData]:
-    board = remove_salesperson(db, actor, user_id, client_ip(request))
+    board = remove_salesperson(
+        db,
+        actor,
+        user_id,
+        client_ip(request),
+        reassign_to_user_id=reassign_to_user_id,
+    )
     return ApiResponse(data=board, message="Salesperson deleted.")
 
 

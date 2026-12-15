@@ -11,6 +11,8 @@ from app.common.responses import ApiResponse, error_responses
 from app.core.database import get_db
 from app.leads.import_service import import_leads_from_excel
 from app.leads.schemas import (
+    BulkReassignLeadsRequest,
+    BulkReassignLeadsResult,
     CreateLeadRequest,
     ImportLeadsResult,
     CreateLeadCallRequest,
@@ -34,6 +36,7 @@ from app.leads.service import (
     list_lead_calls,
     list_leads,
     project_names_for_leads,
+    reassign_leads,
     update_lead,
 )
 from app.users.models import User
@@ -153,6 +156,35 @@ async def post_import_leads(
     if result.skipped:
         message = f"Imported {result.created} lead(s); skipped {result.skipped}."
     return ApiResponse(data=result, message=message)
+
+
+@router.post(
+    "/reassign",
+    response_model=ApiResponse[BulkReassignLeadsResult],
+    summary="Bulk reassign lead owners",
+    description=(
+        "Changes owner_id for many leads at once. Requires leads.assign. "
+        "Each lead must be visible to the caller and belong to the same company as the new owner."
+    ),
+    responses=error_responses(401, 403, 404, 422),
+)
+def post_reassign_leads(
+    payload: BulkReassignLeadsRequest,
+    request: Request,
+    actor: User = Depends(require_permission("leads.assign")),
+    db: Session = Depends(get_db),
+) -> ApiResponse[BulkReassignLeadsResult]:
+    updated = reassign_leads(
+        db,
+        actor=actor,
+        lead_ids=payload.lead_ids,
+        owner_id=payload.owner_id,
+        ip_address=client_ip(request),
+    )
+    return ApiResponse(
+        data=BulkReassignLeadsResult(updated=updated),
+        message=f"Reassigned {updated} lead(s).",
+    )
 
 
 @router.get(

@@ -95,7 +95,7 @@ export function matrixCell(roleName: string, menus: string[], column: MatrixColu
     return { yes: roleName === 'BUSINESS_OWNER' }
   }
   const yes = menus.includes(column)
-  if (yes && roleName === 'BUSINESS_OWNER' && ['Leads', 'Pipeline', 'Follow-ups', 'KPIs'].includes(column)) {
+  if (yes && roleName === 'BUSINESS_OWNER' && column === 'KPIs') {
     return { yes: true, note: 'View only' }
   }
   return { yes }

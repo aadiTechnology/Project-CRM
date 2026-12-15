@@ -47,7 +47,7 @@ _STATUS_FILTER_VALUES: dict[str, tuple[str, ...]] = {
     "lost": ("lost", "Lost", "unqualified"),
     "nurture": ("nurture", "Nurture"),
 }
-from app.organization.models import ACTIVE, Company, Project
+from app.organization.models import ACTIVE, Company, Project, ProjectMember
 from app.permissions.service import get_permission_keys
 from app.roles.service import RoleName
 from app.team.service import project_ids_for_member
@@ -157,6 +157,29 @@ def _visible(db: Session, actor: User, lead_id: uuid.UUID) -> Lead:
     if not record_is_in_scope(scope, owner_id=lead.owner_id, company_id=lead.company_id):
         raise _not_found()
     return lead
+
+
+def _ensure_owner_project_member(
+    db: Session,
+    *,
+    project_id: uuid.UUID | None,
+    owner_id: uuid.UUID,
+    assigned_by_id: uuid.UUID,
+) -> None:
+    """Salespeople only see leads on projects they belong to — keep membership in sync."""
+    if project_id is None:
+        return
+    existing = db.get(ProjectMember, (project_id, owner_id))
+    if existing is not None:
+        return
+    db.add(
+        ProjectMember(
+            project_id=project_id,
+            user_id=owner_id,
+            assigned_by_id=assigned_by_id,
+            created_at=datetime.now(UTC),
+        )
+    )
 
 
 def _next_lead_number(db: Session, project: Project | None = None) -> str:
@@ -558,6 +581,12 @@ def update_lead(
                 reassigning=True,
             )
             lead.owner_id = payload.owner_id
+            _ensure_owner_project_member(
+                db,
+                project_id=lead.project_id,
+                owner_id=lead.owner_id,
+                assigned_by_id=actor.id,
+            )
             changed.append("owner_id")
             changes["owner_id"] = {"from": str(before_owner), "to": str(lead.owner_id)}
 
@@ -578,6 +607,60 @@ def update_lead(
     db.refresh(lead)
     log_event(logger, "lead_updated", actor_id=str(actor.id), lead_id=str(lead.id))
     return lead
+
+
+def reassign_leads(
+    db: Session,
+    *,
+    actor: User,
+    lead_ids: list[uuid.UUID],
+    owner_id: uuid.UUID,
+    ip_address: str | None,
+) -> int:
+    """Bulk-change owner for visible leads. Requires leads.assign."""
+    if ASSIGN_PERMISSION not in get_permission_keys(db, actor.id):
+        raise AppError(ErrorCode.FORBIDDEN, "You cannot assign leads to other users.", 403)
+    if not lead_ids:
+        raise _validation("lead_ids", "REQUIRED", "Select at least one lead.")
+    unique_ids = list(dict.fromkeys(lead_ids))
+    leads = [_visible(db, actor, lead_id) for lead_id in unique_ids]
+    company_ids = {lead.company_id for lead in leads}
+    if len(company_ids) != 1:
+        raise _validation("lead_ids", "MIXED_COMPANY", "Select leads from one company.")
+    company_id = next(iter(company_ids))
+    _owner_for_company(db, actor, owner_id, company_id, reassigning=True)
+    now = datetime.now(UTC)
+    updated = 0
+    for lead in leads:
+        if lead.owner_id == owner_id:
+            continue
+        before = lead.owner_id
+        lead.owner_id = owner_id
+        lead.updated_at = now
+        _ensure_owner_project_member(
+            db,
+            project_id=lead.project_id,
+            owner_id=owner_id,
+            assigned_by_id=actor.id,
+        )
+        record_audit(
+            db,
+            action="lead_updated",
+            actor_id=actor.id,
+            target_type="lead",
+            target_id=lead.id,
+            context={
+                "fields": ["owner_id"],
+                "changes": {"owner_id": {"from": str(before), "to": str(owner_id)}},
+                "owner_id": str(owner_id),
+                "bulk": True,
+            },
+            ip_address=ip_address,
+        )
+        updated += 1
+    db.commit()
+    log_event(logger, "leads_bulk_reassigned", actor_id=str(actor.id), updated=updated)
+    return updated
 
 
 def delete_lead(

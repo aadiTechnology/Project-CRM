@@ -14,7 +14,7 @@ import {
   useMediaQuery,
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
-import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { DeleteIconButton } from '../../components/common/DeleteIconButton'
@@ -45,6 +45,11 @@ import {
 import { ApiError } from '../../services/api/errors'
 import { api } from '../../services/api/client'
 
+export type LeadOwnerOption = {
+  id: string
+  full_name: string
+}
+
 type DrawerForm = {
   full_name: string
   mobile: string
@@ -56,6 +61,7 @@ type DrawerForm = {
   priority: LeadPriority
   status: LeadStatus
   enquiry_date: string
+  owner_id: string
   extra_values: Record<string, string>
 }
 
@@ -81,6 +87,7 @@ function formFromLead(lead: Lead): DrawerForm {
     priority: lead.priority,
     status: lead.status,
     enquiry_date: (lead.enquiry_date ?? '').slice(0, 10),
+    owner_id: lead.owner_id,
     extra_values: extras,
   }
 }
@@ -96,7 +103,9 @@ type LeadCallItem = {
 type Props = {
   lead: Lead | null
   canUpdate: boolean
+  canAssign?: boolean
   canDelete?: boolean
+  owners?: LeadOwnerOption[]
   plan: FollowupPlanStep[]
   onClose: () => void
   onChanged: (message: string) => Promise<void>
@@ -187,7 +196,20 @@ function formatActivityAt(value: string) {
   return formatHistoryDate(value) || value
 }
 
-export function ReminderLeadDrawer({ lead, canUpdate, canDelete = false, plan, onClose, onChanged }: Props) {
+type TeamBoardPeople = {
+  people: { id: string; full_name: string; role: string; company_id: string | null }[]
+}
+
+export function ReminderLeadDrawer({
+  lead,
+  canUpdate,
+  canAssign = false,
+  canDelete = false,
+  owners: ownersProp,
+  plan,
+  onClose,
+  onChanged,
+}: Props) {
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down('md'))
   const open = Boolean(lead)
@@ -202,6 +224,12 @@ export function ReminderLeadDrawer({ lead, canUpdate, canDelete = false, plan, o
   const [customDueDate, setCustomDueDate] = useState('')
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
+  const [loadedOwners, setLoadedOwners] = useState<LeadOwnerOption[]>([])
+
+  const owners = useMemo(() => {
+    if (ownersProp && ownersProp.length > 0) return ownersProp
+    return loadedOwners
+  }, [ownersProp, loadedOwners])
 
   const loadCalls = useCallback(async (leadId: string) => {
     try {
@@ -220,6 +248,7 @@ export function ReminderLeadDrawer({ lead, canUpdate, canDelete = false, plan, o
       setLocalError('')
       setAction(null)
       setCustomDueDate('')
+      setLoadedOwners([])
       return
     }
     setForm(formFromLead(lead))
@@ -239,7 +268,22 @@ export function ReminderLeadDrawer({ lead, canUpdate, canDelete = false, plan, o
         setFields([])
       }
     })()
-  }, [lead, loadCalls])
+    if (canAssign && !(ownersProp && ownersProp.length > 0)) {
+      void (async () => {
+        try {
+          const query = lead.company_id ? `?company_id=${lead.company_id}` : ''
+          const result = await api.get<TeamBoardPeople>(`/api/v1/team${query}`)
+          setLoadedOwners(
+            result.data.people
+              .filter((person) => person.role === 'SALESPERSON')
+              .map((person) => ({ id: person.id, full_name: person.full_name })),
+          )
+        } catch {
+          setLoadedOwners([])
+        }
+      })()
+    }
+  }, [lead, loadCalls, canAssign, ownersProp])
 
   const statusTone = lead ? STATUS_TONE[lead.status] ?? STATUS_TONE.new : STATUS_TONE.new
 
@@ -561,6 +605,30 @@ export function ReminderLeadDrawer({ lead, canUpdate, canDelete = false, plan, o
                   </MenuItem>
                 ))}
               </TextField>
+              {canAssign ? (
+                <TextField
+                  select
+                  label="Owner"
+                  value={form.owner_id}
+                  disabled={!canUpdate || saving || owners.length === 0}
+                  onChange={(event) => {
+                    const owner_id = event.target.value
+                    setForm({ ...form, owner_id })
+                    if (owner_id && owner_id !== lead.owner_id) {
+                      void saveField({ owner_id })
+                    }
+                  }}
+                >
+                  {owners.some((owner) => owner.id === form.owner_id) ? null : (
+                    <MenuItem value={form.owner_id}>Current owner</MenuItem>
+                  )}
+                  {owners.map((owner) => (
+                    <MenuItem key={owner.id} value={owner.id}>
+                      {owner.full_name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              ) : null}
               {/* Hidden for now: Selling point / Interested product / Student strength / No of branch */}
               {fields
                 .filter((field) => !isDuplicateBuiltinLeadField(field.label, field.key))

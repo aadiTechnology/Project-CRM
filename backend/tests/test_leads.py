@@ -299,6 +299,21 @@ async def test_salesperson_own_scope_and_owner_sees_company_leads(client):
     assert visible.status_code == 200
     assert {item["id"] for item in visible.json()["data"]["items"]} == {own_id, outside_id}
     assert (await client.get(f"/api/v1/leads/{own_id}")).status_code == 200
+    owner_edit = await client.patch(
+        f"/api/v1/leads/{own_id}",
+        json={"city": "Pune", "owner_id": str(mate_id)},
+        headers=await csrf_headers(client),
+    )
+    assert owner_edit.status_code == 200, owner_edit.text
+    assert owner_edit.json()["data"]["city"] == "Pune"
+    assert owner_edit.json()["data"]["owner_id"] == str(mate_id)
+    bulk = await client.post(
+        "/api/v1/leads/reassign",
+        json={"lead_ids": [outside_id], "owner_id": str(mate_id)},
+        headers=await csrf_headers(client),
+    )
+    assert bulk.status_code == 200, bulk.text
+    assert bulk.json()["data"]["updated"] == 1
     create_blocked = await client.post(
         "/api/v1/leads",
         json=_lead_payload(

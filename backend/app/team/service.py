@@ -535,6 +535,8 @@ def remove_salesperson(
     actor: User,
     user_id: uuid.UUID,
     ip_address: str | None,
+    *,
+    reassign_to_user_id: uuid.UUID | None = None,
 ) -> TeamBoardData:
     if not _is_owner(actor) or actor.company_id is None:
         raise _forbidden()
@@ -547,14 +549,61 @@ def remove_salesperson(
         or _role_names(target) & {RoleName.BUSINESS_OWNER, RoleName.SUPER_ADMIN}
     ):
         raise AppError(ErrorCode.NOT_FOUND, "Salesperson not found.", 404)
-    lead_count = db.scalar(
-        select(func.count()).select_from(Lead).where(Lead.owner_id == target.id, Lead.is_deleted.is_(False))
-    ) or 0
-    if int(lead_count) > 0:
-        raise AppError(
-            ErrorCode.CONFLICT,
-            "This salesperson still has leads. Move the leads, then delete them.",
-            409,
+    leads = list(
+        db.scalars(
+            select(Lead).where(Lead.owner_id == target.id, Lead.is_deleted.is_(False))
+        ).all()
+    )
+    lead_count = len(leads)
+    moved = 0
+    if lead_count > 0:
+        if reassign_to_user_id is None:
+            raise AppError(
+                ErrorCode.CONFLICT,
+                f"This salesperson still has {lead_count} lead(s). Reassign them before deleting.",
+                409,
+                details=[{"field": "reassign_to_user_id", "code": "REQUIRED", "message": "Choose a salesperson."}],
+            )
+        if reassign_to_user_id == target.id:
+            raise _validation("reassign_to_user_id", "SAME_PERSON", "Choose a different salesperson.")
+        destination = db.scalars(
+            select(User)
+            .where(User.id == reassign_to_user_id)
+            .options(selectinload(User.user_roles).selectinload(UserRole.role))
+        ).first()
+        if (
+            destination is None
+            or not destination.is_active
+            or destination.company_id != actor.company_id
+            or RoleName.SALESPERSON not in _role_names(destination)
+        ):
+            raise _validation("reassign_to_user_id", "UNKNOWN_USER", "Choose a salesperson.")
+        now = datetime.now(UTC)
+        project_ids = {lead.project_id for lead in leads if lead.project_id is not None}
+        for project_id in project_ids:
+            _ensure_project_member(
+                db,
+                project_id=project_id,
+                user_id=destination.id,
+                assigned_by_id=actor.id,
+            )
+        for lead in leads:
+            lead.owner_id = destination.id
+            lead.updated_at = now
+            moved += 1
+        record_audit(
+            db,
+            action="leads_moved",
+            actor_id=actor.id,
+            target_type="user",
+            target_id=target.id,
+            context={
+                "from_user_id": str(target.id),
+                "to_user_id": str(destination.id),
+                "moved": moved,
+                "reason": "salesperson_deleted",
+            },
+            ip_address=ip_address,
         )
     now = datetime.now(UTC)
     db.execute(delete(ProjectMember).where(ProjectMember.user_id == target.id))
@@ -568,11 +617,17 @@ def remove_salesperson(
         actor_id=actor.id,
         target_type="user",
         target_id=target.id,
-        context={"email": target.email},
+        context={"email": target.email, "leads_moved": moved},
         ip_address=ip_address,
     )
     db.commit()
-    log_event(logger, "salesperson_deleted", actor_id=str(actor.id), target_id=str(target.id))
+    log_event(
+        logger,
+        "salesperson_deleted",
+        actor_id=str(actor.id),
+        target_id=str(target.id),
+        leads_moved=moved,
+    )
     return get_team_board(db, actor)
 
 

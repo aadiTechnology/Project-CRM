@@ -3,6 +3,8 @@
 import uuid
 from datetime import UTC, datetime
 
+from sqlalchemy import select
+
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.leads.models import Lead
@@ -370,3 +372,18 @@ async def test_owner_deletes_salesperson_without_leads(client):
         db.close()
     refused = await client.delete(f"/api/v1/team/salespeople/{busy_id}", headers=await csrf_headers(client))
     assert refused.status_code == 409
+
+    fresh_id = _add_member("fresh@example.com", "SALESPERSON", company_id)
+    moved = await client.delete(
+        f"/api/v1/team/salespeople/{busy_id}?reassign_to_user_id={fresh_id}",
+        headers=await csrf_headers(client),
+    )
+    assert moved.status_code == 200, moved.text
+    assert all(person["id"] != str(busy_id) for person in moved.json()["data"]["people"])
+    db = SessionLocal()
+    try:
+        stored = db.scalars(select(Lead).where(Lead.lead_number == "TEAM-0001")).first()
+        assert stored is not None
+        assert stored.owner_id == fresh_id
+    finally:
+        db.close()

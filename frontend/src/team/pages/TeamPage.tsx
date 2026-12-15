@@ -24,7 +24,6 @@ import { useTheme } from '@mui/material/styles'
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 
 import { PasswordField } from '../../auth/components/PasswordField'
-import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { DeleteIconButton } from '../../components/common/DeleteIconButton'
 import { ErrorAlert } from '../../components/common/ErrorAlert'
 import { LoadingScreen } from '../../components/common/LoadingScreen'
@@ -96,6 +95,8 @@ export function TeamPage() {
   const [fromUserId, setFromUserId] = useState('')
   const [toUserId, setToUserId] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<TeamPerson | null>(null)
+  const [deleteLeadCount, setDeleteLeadCount] = useState(0)
+  const [reassignToUserId, setReassignToUserId] = useState('')
 
   const load = useCallback(async (selectedCompany?: string) => {
     setError('')
@@ -263,18 +264,65 @@ export function TeamPage() {
     }
   }
 
-  async function confirmDeleteSalesperson() {
-    if (!deleteTarget) return
+  function leadCountForPerson(personId: string) {
+    if (!board) return 0
+    return board.lead_counts
+      .filter((item) => item.user_id === personId)
+      .reduce((sum, item) => sum + item.count, 0)
+  }
+
+  function openDeleteWithReassign(person: TeamPerson, count: number) {
+    const others = matrixPeople.filter((item) => item.id !== person.id)
+    setDeleteLeadCount(count)
+    setReassignToUserId(others[0]?.id ?? '')
+    setDeleteTarget(person)
+    setError('')
+  }
+
+  async function requestDeleteSalesperson(person: TeamPerson) {
+    const count = leadCountForPerson(person.id)
+    if (count > 0) {
+      openDeleteWithReassign(person, count)
+      return
+    }
     setSaving(true)
     setError('')
     setNotice('')
     try {
-      const result = await api.delete<TeamBoard>(`/api/v1/team/salespeople/${deleteTarget.id}`)
+      const result = await api.delete<TeamBoard>(`/api/v1/team/salespeople/${person.id}`)
+      setBoard(result.data)
+      setNotice(result.message || 'Salesperson deleted.')
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 409) {
+        const match = /(\d+)/.exec(requestError.message)
+        openDeleteWithReassign(person, match ? Number(match[1]) : 1)
+      } else {
+        setError(requestError instanceof ApiError ? requestError.message : 'Could not delete this salesperson.')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function confirmDeleteSalesperson() {
+    if (!deleteTarget) return
+    if (!reassignToUserId) {
+      setError('Choose a salesperson to receive these leads.')
+      return
+    }
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await api.delete<TeamBoard>(
+        `/api/v1/team/salespeople/${deleteTarget.id}?reassign_to_user_id=${reassignToUserId}`,
+      )
       setBoard(result.data)
       setNotice(result.message || 'Salesperson deleted.')
       setDeleteTarget(null)
+      setDeleteLeadCount(0)
+      setReassignToUserId('')
     } catch (requestError) {
-      setDeleteTarget(null)
       setError(requestError instanceof ApiError ? requestError.message : 'Could not delete this salesperson.')
     } finally {
       setSaving(false)
@@ -452,7 +500,7 @@ export function TeamPage() {
                             <EditOutlinedIcon fontSize="small" />
                           </IconButton>
                           <DeleteIconButton
-                            onClick={() => setDeleteTarget(person)}
+                            onClick={() => requestDeleteSalesperson(person)}
                             disabled={saving}
                             tooltip={`Delete ${person.full_name}`}
                           />
@@ -712,17 +760,72 @@ export function TeamPage() {
         </Box>
       </Dialog>
 
-      <ConfirmDialog
+      <Dialog
         open={Boolean(deleteTarget)}
-        title={deleteTarget ? `Delete ${deleteTarget.full_name}?` : 'Delete salesperson?'}
-        description="They will not be able to sign in. This only works when they have no leads. Move their leads first."
-        confirmLabel="Delete"
-        loading={saving}
-        onCancel={() => {
-          if (!saving) setDeleteTarget(null)
+        onClose={() => {
+          if (!saving) {
+            setDeleteTarget(null)
+            setDeleteLeadCount(0)
+            setReassignToUserId('')
+          }
         }}
-        onConfirm={() => void confirmDeleteSalesperson()}
-      />
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>
+          {deleteTarget ? `Delete ${deleteTarget.full_name}?` : 'Delete salesperson?'}
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 0.5 }}>
+            <Typography color="text.secondary" variant="body2">
+              {deleteLeadCount === 1
+                ? 'This salesperson owns 1 lead. Reassign it before deleting.'
+                : `This salesperson owns ${deleteLeadCount} leads. Reassign them before deleting.`}
+            </Typography>
+            <TextField
+              select
+              label="Reassign leads to"
+              value={reassignToUserId}
+              required
+              fullWidth
+              disabled={saving}
+              onChange={(event) => setReassignToUserId(event.target.value)}
+            >
+              {matrixPeople
+                .filter((person) => person.id !== deleteTarget?.id)
+                .map((person) => (
+                  <MenuItem key={person.id} value={person.id}>
+                    {person.full_name}
+                  </MenuItem>
+                ))}
+            </TextField>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            type="button"
+            onClick={() => {
+              if (!saving) {
+                setDeleteTarget(null)
+                setDeleteLeadCount(0)
+                setReassignToUserId('')
+              }
+            }}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="contained"
+            color="error"
+            disabled={saving || !reassignToUserId}
+            onClick={() => void confirmDeleteSalesperson()}
+          >
+            Reassign & delete
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   )
 }

@@ -155,6 +155,7 @@ export function LeadsPage() {
   const { user } = useAuth()
   const canCreate = Boolean(user?.permissions.includes('leads.create'))
   const canUpdate = Boolean(user?.permissions.includes('leads.update'))
+  const canAssign = Boolean(user?.permissions.includes('leads.assign'))
   const canDelete = Boolean(user?.permissions.includes('leads.delete'))
   const isOwner = Boolean(user?.roles.includes('BUSINESS_OWNER'))
   const isSales = Boolean(user?.roles.includes('SALESPERSON')) && !isOwner
@@ -177,6 +178,9 @@ export function LeadsPage() {
   const [drawerFallback, setDrawerFallback] = useState<Lead | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Lead | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
+  const [bulkOwnerId, setBulkOwnerId] = useState('')
+  const [owners, setOwners] = useState<{ id: string; full_name: string }[]>([])
   const [plan, setPlan] = useState<FollowupPlanStep[]>(() => loadFollowupPlan(user?.company_id))
   const [planOpen, setPlanOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -240,10 +244,11 @@ export function LeadsPage() {
     clearLoadError: clearColumnLoadError,
   } = useColumnVisibility('leads', extraColumnDefs)
 
-  const tableColumns = useMemo(
-    () => (canDelete ? columnDefs : columnDefs.filter((col) => col.key !== 'actions')),
-    [canDelete, columnDefs],
-  )
+  const tableColumns = useMemo(() => {
+    const base = canDelete ? columnDefs : columnDefs.filter((col) => col.key !== 'actions')
+    if (!canAssign) return base
+    return [{ key: 'select', label: 'Select', hideable: false, track: '32px' }, ...base]
+  }, [canAssign, canDelete, columnDefs])
   const tableGridMd = useMemo(
     () => buildGridTemplateFromColumns(tableColumns, columnVisibility),
     [tableColumns, columnVisibility],
@@ -354,12 +359,40 @@ export function LeadsPage() {
   }, [loadProjects])
 
   useEffect(() => {
+    if (!canAssign) {
+      setOwners([])
+      return
+    }
+    const companyId =
+      user?.company_id ||
+      projects.find((project) => project.id === projectFilter)?.company_id ||
+      projects[0]?.company_id ||
+      ''
+    void (async () => {
+      try {
+        const query = companyId ? `?company_id=${companyId}` : ''
+        const result = await api.get<{
+          people: { id: string; full_name: string; role: string }[]
+        }>(`/api/v1/team${query}`)
+        setOwners(
+          result.data.people
+            .filter((person) => person.role === 'SALESPERSON')
+            .map((person) => ({ id: person.id, full_name: person.full_name })),
+        )
+      } catch {
+        setOwners([])
+      }
+    })()
+  }, [canAssign, user?.company_id, projectFilter, projects])
+
+  useEffect(() => {
     setLoading(true)
     void load()
   }, [load])
 
   useEffect(() => {
     setPage(1)
+    setSelected([])
   }, [search, status, priority, source, projectFilter])
 
   const perPage = 21
@@ -470,6 +503,27 @@ export function LeadsPage() {
   function closeLeadDrawer() {
     setDrawerLeadId(null)
     setDrawerFallback(null)
+  }
+
+  async function reassignSelected() {
+    if (!canAssign || selected.length === 0 || !bulkOwnerId) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await api.post<{ updated: number }>('/api/v1/leads/reassign', {
+        lead_ids: selected,
+        owner_id: bulkOwnerId,
+      })
+      setNotice(result.message || `Reassigned ${result.data.updated} lead(s).`)
+      setSelected([])
+      setBulkOwnerId('')
+      await load()
+    } catch (requestError) {
+      setError(requestError instanceof ApiError ? requestError.message : 'Could not reassign leads.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   useEffect(() => {
@@ -986,7 +1040,7 @@ export function LeadsPage() {
             </span>
           </Tooltip>
           <ColumnChooser
-            columns={tableColumns}
+            columns={tableColumns.filter((col) => col.key !== 'select')}
             visibility={columnVisibility}
             onToggle={toggleColumn}
             onReset={resetColumns}
@@ -1115,6 +1169,43 @@ export function LeadsPage() {
             {total} lead{total === 1 ? '' : 's'}
           </Typography>
         </Box>
+        {selected.length > 0 && canAssign ? (
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1}
+            sx={{ px: 2, py: 1, bgcolor: '#eff6ff', alignItems: { sm: 'center' } }}
+          >
+            <Typography variant="body2" fontWeight={700}>
+              {selected.length} selected
+            </Typography>
+            <TextField
+              select
+              size="small"
+              label="New owner"
+              value={bulkOwnerId}
+              onChange={(event) => setBulkOwnerId(event.target.value)}
+              sx={{ minWidth: 200 }}
+              disabled={saving || owners.length === 0}
+            >
+              {owners.map((owner) => (
+                <MenuItem key={owner.id} value={owner.id}>
+                  {owner.full_name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Button
+              size="small"
+              variant="contained"
+              disabled={saving || !bulkOwnerId}
+              onClick={() => void reassignSelected()}
+            >
+              Reassign owner
+            </Button>
+            <Button size="small" onClick={() => setSelected([])} disabled={saving}>
+              Clear
+            </Button>
+          </Stack>
+        ) : null}
         {items.length === 0 ? (
           <Typography color="text.secondary" sx={{ p: 3 }}>
             {canCreate && projects.length
@@ -1137,8 +1228,30 @@ export function LeadsPage() {
                   bgcolor: '#f8fafc',
                 }}
               >
-                {tableColumns.map((col) =>
-                  isColumnVisible(col.key) ? (
+                {tableColumns.map((col) => {
+                  if (col.key === 'select') {
+                    return (
+                      <Checkbox
+                        key={col.key}
+                        size="small"
+                        checked={pageRows.length > 0 && pageRows.every((lead) => selected.includes(lead.id))}
+                        indeterminate={
+                          pageRows.some((lead) => selected.includes(lead.id)) &&
+                          !pageRows.every((lead) => selected.includes(lead.id))
+                        }
+                        onChange={() => {
+                          const ids = pageRows.map((lead) => lead.id)
+                          const allOn = ids.every((id) => selected.includes(id))
+                          setSelected((current) =>
+                            allOn ? current.filter((id) => !ids.includes(id)) : [...new Set([...current, ...ids])],
+                          )
+                        }}
+                        inputProps={{ 'aria-label': 'Select all on page' }}
+                        sx={{ p: 0.25 }}
+                      />
+                    )
+                  }
+                  return isColumnVisible(col.key) ? (
                     <Typography
                       key={col.key}
                       noWrap
@@ -1146,8 +1259,8 @@ export function LeadsPage() {
                     >
                       {col.label}
                     </Typography>
-                  ) : null,
-                )}
+                  ) : null
+                })}
               </Box>
               {pageRows.map((lead) => {
                 const clickable = canUpdate || isOwner
@@ -1159,6 +1272,7 @@ export function LeadsPage() {
                 )
                 const requirement = (lead.requirement ?? '').replace(/\s+/g, ' ').trim()
                 const callSummary = resolveCallSummary(lead.call_summary, lead.extra_values).replace(/\s+/g, ' ').trim()
+                const isSelected = selected.includes(lead.id)
                 return (
                   <Box
                     key={lead.id}
@@ -1177,10 +1291,30 @@ export function LeadsPage() {
                       px: 2,
                       py: 1.15,
                       cursor: clickable ? 'pointer' : 'default',
+                      bgcolor: isSelected ? '#f8fbff' : undefined,
                       '&:hover': { bgcolor: '#f8fbff' },
                     }}
                   >
                     {tableColumns.map((col) => {
+                      if (col.key === 'select') {
+                        return (
+                          <Checkbox
+                            key={col.key}
+                            size="small"
+                            checked={isSelected}
+                            onClick={(event) => event.stopPropagation()}
+                            onChange={() => {
+                              setSelected((current) =>
+                                current.includes(lead.id)
+                                  ? current.filter((id) => id !== lead.id)
+                                  : [...current, lead.id],
+                              )
+                            }}
+                            inputProps={{ 'aria-label': `Select ${lead.full_name}` }}
+                            sx={{ p: 0.25 }}
+                          />
+                        )
+                      }
                       if (!isColumnVisible(col.key)) return null
                       if (col.key === 'lead') {
                         return (
@@ -1606,7 +1740,9 @@ export function LeadsPage() {
       <ReminderLeadDrawer
         lead={drawerLead}
         canUpdate={canUpdate}
+        canAssign={canAssign}
         canDelete={canDelete}
+        owners={owners}
         plan={plan}
         onClose={closeLeadDrawer}
         onChanged={onDrawerChanged}

@@ -383,7 +383,7 @@ async def test_user_management_permissions_and_soft_delete(client):
     await _platform_admin(client)
     roles = await client.get("/api/v1/roles")
     granted = {role["name"]: {item["key"] for item in role["permissions"]} for role in roles.json()["data"]}
-    assert {"features.read", "leads.read", "leads.assign"} <= granted["BUSINESS_OWNER"]
+    assert {"features.read", "leads.read", "leads.assign", "leads.update"} <= granted["BUSINESS_OWNER"]
     assert "users.create" not in granted["BUSINESS_OWNER"]
     assert granted["SALESPERSON"] == {
         "features.read",

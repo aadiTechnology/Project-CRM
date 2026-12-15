@@ -280,6 +280,17 @@ class LeadCallList(BaseModel):
     items: list[LeadCallPublic]
 
 
+class BulkReassignLeadsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lead_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+    owner_id: uuid.UUID
+
+
+class BulkReassignLeadsResult(BaseModel):
+    updated: int
+
+
 def to_lead_public(lead: Lead, project_name: str | None = None) -> LeadPublic:
     expected = None if lead.expected_value is None else f"{lead.expected_value:.2f}"
     extras = lead.extra_values if isinstance(lead.extra_values, dict) else {}
