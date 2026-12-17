@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -322,13 +322,23 @@ def delete_project(
     project = db.get(Project, project_id)
     if project is None:
         raise AppError(ErrorCode.NOT_FOUND, "Project not found.", 404)
-    lead_count = db.scalar(select(func.count()).select_from(Lead).where(Lead.project_id == project.id)) or 0
-    if int(lead_count) > 0:
+    # Card count is active-only; soft-deleted leftovers must not block UI delete.
+    active_leads = (
+        db.scalar(
+            select(func.count())
+            .select_from(Lead)
+            .where(Lead.project_id == project.id, Lead.is_deleted.is_(False))
+        )
+        or 0
+    )
+    if int(active_leads) > 0:
         raise AppError(
             ErrorCode.CONFLICT,
             "This project still has leads. Mark it inactive instead of deleting it.",
             409,
         )
+    # Purge soft-deleted leads (call rows CASCADE) so the project FK can clear.
+    db.execute(delete(Lead).where(Lead.project_id == project.id, Lead.is_deleted.is_(True)))
     name = project.name
     record_audit(
         db,
