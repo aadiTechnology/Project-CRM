@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 
-from app.auth.schemas import RegisteredUser, UserProfile, normalize_email
+from app.auth.schemas import ImpersonatorPublic, RegisteredUser, UserProfile, normalize_email
 from app.common.mobile import normalize_mobile
 from app.permissions.service import get_permission_keys
 from app.users.models import User
@@ -156,7 +156,7 @@ def _optional_id(value: uuid.UUID | None) -> str | None:
     return str(value)
 
 
-def to_user_profile(db: Session, user: User) -> UserProfile:
+def to_user_profile(db: Session, user: User, *, impersonator: User | None = None) -> UserProfile:
     return UserProfile(
         id=str(user.id),
         full_name=user.full_name,
@@ -170,6 +170,15 @@ def to_user_profile(db: Session, user: User) -> UserProfile:
         mobile=user.mobile,
         roles=role_names(user),
         permissions=sorted(get_permission_keys(db, user.id)),
+        impersonated_by=(
+            ImpersonatorPublic(
+                id=str(impersonator.id),
+                full_name=impersonator.full_name,
+                email=impersonator.email,
+            )
+            if impersonator is not None
+            else None
+        ),
     )
 
 

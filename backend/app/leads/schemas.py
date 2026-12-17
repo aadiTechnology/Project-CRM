@@ -266,6 +266,21 @@ class CreateLeadCallRequest(BaseModel):
         return cleaned or None
 
 
+class UpdateLeadCallRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: LeadCallOutcome | None = None
+    summary: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("summary")
+    @classmethod
+    def clean_summary(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
 class LeadCallPublic(BaseModel):
     id: str
     lead_id: str
@@ -289,6 +304,13 @@ class BulkReassignLeadsRequest(BaseModel):
 
 class BulkReassignLeadsResult(BaseModel):
     updated: int
+
+
+class MobileCheckResult(BaseModel):
+    exists: bool
+    lead_id: str | None = None
+    lead_number: str | None = None
+    full_name: str | None = None
 
 
 def to_lead_public(lead: Lead, project_name: str | None = None) -> LeadPublic:

@@ -11,6 +11,8 @@
   "expandSidebar": "Expand sidebar",
   "accountMenu": "Account menu",
   "skipToContent": "Skip to content",
+  "viewingAs": "Viewing as {{name}}",
+  "backToSuperAdmin": "Back to Super Admin",
   "comingSoon": "Coming next",
   "placeholderLead": "This stays in the menu so the workspace is complete. The working screen will be built here, one at a time.",
   "homeGreeting": "Hello, {{name}}",

@@ -1,6 +1,7 @@
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import DeleteForeverOutlinedIcon from '@mui/icons-material/DeleteForeverOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import LoginOutlinedIcon from '@mui/icons-material/LoginOutlined'
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined'
 import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined'
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline'
@@ -29,6 +30,7 @@ import {
 import { useTheme } from '@mui/material/styles'
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 
 import type { AccessUser, CompanyOption, RolePublic, UserListData } from '../../auth/types'
 import { PasswordField } from '../../auth/components/PasswordField'
@@ -41,6 +43,7 @@ import { ErrorAlert } from '../../components/common/ErrorAlert'
 import { LoadingScreen } from '../../components/common/LoadingScreen'
 import { ApiError } from '../../services/api/errors'
 import { api } from '../../services/api/client'
+import { homePathForRoles } from '../../layouts/AppLayout/nav'
 import { useAuth } from '../../store/auth-context'
 
 const ROLE_BADGE: Record<string, { bg: string; color: string }> = {
@@ -65,8 +68,10 @@ export function UsersPage() {
   const { t } = useTranslation(['access', 'auth', 'validation', 'common'])
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down('sm'))
-  const { user } = useAuth()
+  const { user, impersonate } = useAuth()
+  const navigate = useNavigate()
   const { policy } = usePasswordPolicy()
+  const canImpersonate = Boolean(user?.roles.includes('SUPER_ADMIN') && !user.impersonated_by)
   const [data, setData] = useState<UserListData | null>(null)
   const [roles, setRoles] = useState<RolePublic[]>([])
   const [loading, setLoading] = useState(true)
@@ -190,6 +195,25 @@ export function UsersPage() {
 
   function closeDeleteDialog() {
     setDeleteTarget(null)
+  }
+
+  async function onLoginAs(account: AccessUser) {
+    if (!canImpersonate || account.id === user?.id) return
+    if (!account.is_active) {
+      setError(t('access:loginAsInactive'))
+      return
+    }
+    setBusyId(account.id)
+    setError('')
+    setNotice('')
+    try {
+      const profile = await impersonate(account.id)
+      navigate(homePathForRoles(profile.roles), { replace: true })
+    } catch (requestError) {
+      setError(messageForError(requestError, t))
+    } finally {
+      setBusyId(null)
+    }
   }
 
   async function onCreate(event: FormEvent) {
@@ -472,6 +496,25 @@ export function UsersPage() {
                   </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                     <Stack direction="row" spacing={0.25} sx={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                      {canImpersonate ? (
+                        <Tooltip
+                          title={
+                            account.is_active ? t('access:loginAsUser') : t('access:loginAsInactive')
+                          }
+                        >
+                          <span>
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              disabled={isSelf || !account.is_active || busyId === account.id}
+                              aria-label={t('access:loginAsUser')}
+                              onClick={() => void onLoginAs(account)}
+                            >
+                              <LoginOutlinedIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      ) : null}
                       <Tooltip title={t('access:editUser')}>
                         <span>
                           <IconButton

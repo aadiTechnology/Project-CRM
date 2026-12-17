@@ -4,7 +4,14 @@ from starlette.responses import Response
 
 from app.auth.service import IssuedSession
 from app.core.config import get_settings
-from app.core.security import ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE, generate_csrf_token
+from app.core.security import (
+    ACCESS_COOKIE,
+    CSRF_COOKIE,
+    IMPERSONATOR_COOKIE,
+    IMPERSONATOR_TOKEN_HOURS,
+    REFRESH_COOKIE,
+    generate_csrf_token,
+)
 
 
 def _cookie_flags() -> dict[str, object]:
@@ -33,6 +40,23 @@ def set_session_cookies(response: Response, session: IssuedSession) -> None:
     )
 
 
+def set_impersonator_cookie(response: Response, token: str) -> None:
+    flags = _cookie_flags()
+    response.set_cookie(
+        IMPERSONATOR_COOKIE,
+        token,
+        httponly=True,
+        max_age=IMPERSONATOR_TOKEN_HOURS * 60 * 60,
+        path="/",
+        **flags,  # type: ignore[arg-type]
+    )
+
+
+def clear_impersonator_cookie(response: Response) -> None:
+    flags = _cookie_flags()
+    response.delete_cookie(IMPERSONATOR_COOKIE, path="/", httponly=True, **flags)  # type: ignore[arg-type]
+
+
 def clear_session_cookies(response: Response) -> None:
     flags = _cookie_flags()
     response.delete_cookie(ACCESS_COOKIE, path="/", httponly=True, **flags)  # type: ignore[arg-type]
@@ -42,6 +66,7 @@ def clear_session_cookies(response: Response) -> None:
         httponly=True,
         **flags,  # type: ignore[arg-type]
     )
+    clear_impersonator_cookie(response)
 
 
 def ensure_csrf_cookie(response: Response, existing: str | None = None) -> str:

@@ -48,12 +48,22 @@ function renderRoute(path: string, user: UserProfile | null, status: 'authentica
   return render(
     <ThemeProvider theme={theme}>
       <AuthContext.Provider
-        value={{ status, user, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn() }}
+        value={{
+          status,
+          user,
+          login: vi.fn(),
+          register: vi.fn(),
+          logout: vi.fn(),
+          refreshUser: vi.fn(),
+          impersonate: vi.fn(),
+          stopImpersonation: vi.fn(),
+        }}
       >
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
             <Route path="/app" element={<ProtectedRoute><div>Private home</div></ProtectedRoute>} />
+            <Route path="/app/projects" element={<div>Projects home</div>} />
             <Route
               path="/app/admin/access"
               element={
@@ -81,10 +91,9 @@ describe('route guards', () => {
     expect(screen.getByText('Private home')).toBeInTheDocument()
   })
 
-  it('sends users without permission to the access denied page', async () => {
+  it('sends users without permission to their role home', async () => {
     renderRoute('/app/admin/access', student)
-    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
-    expect(screen.getByText('You do not have permission to access this page.')).toBeInTheDocument()
+    expect(await screen.findByText('Projects home')).toBeInTheDocument()
   })
 
   it('allows a permitted user through a permission route', () => {

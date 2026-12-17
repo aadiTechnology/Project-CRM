@@ -10,13 +10,15 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
+import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
 import MenuOpenOutlinedIcon from '@mui/icons-material/MenuOpenOutlined'
 import MenuOutlinedIcon from '@mui/icons-material/MenuOutlined'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link as RouterLink, useLocation } from 'react-router-dom'
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 
 import { roleLabel } from '../../access/role-label'
+import { messageForError } from '../../auth/validation/errors'
 import type { LeadList } from '../../leads/types'
 import { subscribeReminderBadge, subscribeReminderRefresh } from '../../reminders/reminder-badge'
 import { api } from '../../services/api/client'
@@ -155,18 +157,37 @@ export function SidebarNav({
   onToggleCollapse?: () => void
   onNavigate?: () => void
 }) {
-  const { t } = useTranslation(['navigation', 'access'])
-  const { user } = useAuth()
+  const { t } = useTranslation(['navigation', 'access', 'validation', 'common', 'auth'])
+  const { user, stopImpersonation } = useAuth()
+  const navigate = useNavigate()
   const { pathname } = useLocation()
   const roles = user?.roles ?? []
   const items = visibleNav(roles, user?.permissions ?? [])
   const roleNames = user?.roles.map((role) => roleLabel(role, t)).join(', ')
   const leadRole = primaryRole(roles)
   const homePath = homePathForRoles(roles)
+  const viewingAs = Boolean(user?.impersonated_by)
   const [reminderCount, setReminderCount] = useState(0)
   const [reminderOverride, setReminderOverride] = useState<number | null>(null)
   const [badgeRefresh, setBadgeRefresh] = useState(0)
+  const [backBusy, setBackBusy] = useState(false)
+  const [backError, setBackError] = useState('')
   const showReminders = items.some((item) => item.id === 'reminders')
+
+  async function onBackToSuperAdmin() {
+    if (backBusy) return
+    setBackBusy(true)
+    setBackError('')
+    try {
+      const profile = await stopImpersonation()
+      onNavigate?.()
+      navigate(homePathForRoles(profile.roles), { replace: true })
+    } catch (error) {
+      setBackError(messageForError(error, t))
+    } finally {
+      setBackBusy(false)
+    }
+  }
 
   useEffect(() => subscribeReminderBadge(setReminderOverride), [])
   useEffect(() => subscribeReminderRefresh(() => setBadgeRefresh((current) => current + 1)), [])
@@ -197,24 +218,46 @@ export function SidebarNav({
   return (
     <Stack sx={{ height: '100%' }}>
       <Stack direction="row" alignItems="center" spacing={1.25} sx={{ px: collapsed ? 1.25 : 1.5, minHeight: 64 }}>
-        <Box
-          aria-hidden
-          sx={{
-            width: 38,
-            height: 38,
-            borderRadius: '11px',
-            flexShrink: 0,
-            display: 'grid',
-            placeItems: 'center',
-            bgcolor: 'rgba(255,255,255,0.18)',
-            color: '#ffffff',
-            border: '1px solid rgba(255,255,255,0.3)',
-            fontWeight: 600,
-            fontSize: '1rem',
-          }}
-        >
-          A
-        </Box>
+        {viewingAs ? (
+          <Tooltip title={t('navigation:backToSuperAdmin')}>
+            <IconButton
+              aria-label={t('navigation:backToSuperAdmin')}
+              disabled={backBusy}
+              onClick={() => void onBackToSuperAdmin()}
+              sx={{
+                width: 38,
+                height: 38,
+                borderRadius: '11px',
+                flexShrink: 0,
+                color: '#ffffff',
+                bgcolor: 'rgba(255,255,255,0.18)',
+                border: '1px solid rgba(255,255,255,0.3)',
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.28)' },
+              }}
+            >
+              <HomeOutlinedIcon sx={{ fontSize: 20 }} />
+            </IconButton>
+          </Tooltip>
+        ) : (
+          <Box
+            aria-hidden
+            sx={{
+              width: 38,
+              height: 38,
+              borderRadius: '11px',
+              flexShrink: 0,
+              display: 'grid',
+              placeItems: 'center',
+              bgcolor: 'rgba(255,255,255,0.18)',
+              color: '#ffffff',
+              border: '1px solid rgba(255,255,255,0.3)',
+              fontWeight: 600,
+              fontSize: '1rem',
+            }}
+          >
+            A
+          </Box>
+        )}
         {collapsed ? null : (
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Typography
@@ -232,6 +275,11 @@ export function SidebarNav({
             >
               {t('navigation:brand')} {t('navigation:product')}
             </Typography>
+            {viewingAs ? (
+              <Typography noWrap variant="caption" sx={{ color: '#94a3b8', display: 'block' }}>
+                {backError || t('navigation:viewingAs', { name: user?.full_name })}
+              </Typography>
+            ) : null}
           </Box>
         )}
         {showCollapse ? (

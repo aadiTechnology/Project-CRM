@@ -1,3 +1,9 @@
+export interface ImpersonatorPublic {
+  id: string
+  full_name: string
+  email: string
+}
+
 export interface UserProfile {
   id: string
   full_name: string
@@ -11,6 +17,7 @@ export interface UserProfile {
   mobile: string | null
   roles: string[]
   permissions: string[]
+  impersonated_by?: ImpersonatorPublic | null
 }
 
 export interface PasswordPolicy {

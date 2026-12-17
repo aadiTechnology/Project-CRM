@@ -477,6 +477,34 @@ export function LeadsPage() {
     setCreateOpen(false)
   }
 
+  async function checkMobileDuplicate(mobile: string) {
+    const digits = mobile.replace(/\D+/g, '')
+    if (digits.length !== 10 && digits.length !== 12) return
+    try {
+      const result = await api.get<{
+        exists: boolean
+        lead_id: string | null
+        lead_number: string | null
+        full_name: string | null
+      }>(`/api/v1/leads/check-mobile?mobile=${encodeURIComponent(digits)}`)
+      if (result.data.exists) {
+        setFieldErrors((current) => ({
+          ...current,
+          mobile: `Already in CRM: ${result.data.full_name ?? 'Lead'} (${result.data.lead_number ?? 'existing'}).`,
+        }))
+      } else {
+        setFieldErrors((current) => {
+          if (!current.mobile?.startsWith('Already in CRM:')) return current
+          const next = { ...current }
+          delete next.mobile
+          return next
+        })
+      }
+    } catch {
+      // Keep create usable if the check fails; submit still validates on the server.
+    }
+  }
+
   useEffect(() => {
     setPlan(loadFollowupPlan(user?.company_id))
   }, [user?.company_id])
@@ -619,6 +647,10 @@ export function LeadsPage() {
   async function onCreate(event: FormEvent) {
     event.preventDefault()
     if (!validate()) return
+    if (fieldErrors.mobile?.startsWith('Already in CRM:')) {
+      setError('This mobile number is already in the CRM.')
+      return
+    }
     setSaving(true)
     setError('')
     setNotice('')
@@ -706,6 +738,9 @@ export function LeadsPage() {
                   return next
                 })
               }
+            }}
+            onBlur={() => {
+              void checkMobileDuplicate(form.mobile)
             }}
           />
           <TextField

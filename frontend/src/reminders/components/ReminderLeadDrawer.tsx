@@ -1,3 +1,4 @@
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import {
   Box,
   Button,
@@ -7,14 +8,16 @@ import {
   DialogContent,
   DialogTitle,
   Drawer,
+  IconButton,
   MenuItem,
   Stack,
   TextField,
+  Tooltip,
   Typography,
   useMediaQuery,
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { DeleteIconButton } from '../../components/common/DeleteIconButton'
@@ -225,6 +228,9 @@ export function ReminderLeadDrawer({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const [loadedOwners, setLoadedOwners] = useState<LeadOwnerOption[]>([])
+  const [editCall, setEditCall] = useState<LeadCallItem | null>(null)
+  const [deleteCallTarget, setDeleteCallTarget] = useState<LeadCallItem | null>(null)
+  const thisCallFieldRef = useRef<HTMLDivElement | null>(null)
 
   const owners = useMemo(() => {
     if (ownersProp && ownersProp.length > 0) return ownersProp
@@ -249,11 +255,13 @@ export function ReminderLeadDrawer({
       setAction(null)
       setCustomDueDate('')
       setLoadedOwners([])
+      setEditCall(null)
       return
     }
     setForm(formFromLead(lead))
     setLocalError('')
     setAction(null)
+    setEditCall(null)
     setCustomDueDate(isoToDateInput(lead.next_followup_at))
     void loadCalls(lead.id)
     void (async () => {
@@ -361,22 +369,87 @@ export function ReminderLeadDrawer({
     }
   }
 
+  function openEditCall(call: LeadCallItem) {
+    if (!form) return
+    setEditCall(call)
+    setForm({ ...form, call_summary: call.summary ?? '' })
+    setLocalError('')
+    window.requestAnimationFrame(() => {
+      thisCallFieldRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      thisCallFieldRef.current?.querySelector('textarea')?.focus()
+    })
+  }
+
+  async function confirmDeleteCall() {
+    if (!lead || !deleteCallTarget || !canUpdate) return
+    setSaving(true)
+    setLocalError('')
+    try {
+      await api.delete(`/api/v1/leads/${lead.id}/calls/${deleteCallTarget.id}`)
+      setDeleteCallTarget(null)
+      await loadCalls(lead.id)
+      await onChanged(`Call deleted · ${lead.full_name}`)
+    } catch (requestError) {
+      setLocalError(requestError instanceof ApiError ? requestError.message : 'Could not delete this call.')
+      setDeleteCallTarget(null)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function saveThisCall() {
-    if (!lead || !form) return
+    if (!lead || !form || !canUpdate) return
     const summary = form.call_summary.trim()
     if (!summary) {
       setLocalError('Write what was said on this call.')
       return
     }
+    let reminderIso: string | null = null
+    if (customDueDate.trim()) {
+      reminderIso = dateInputToIsoNoon(customDueDate)
+      if (!reminderIso) {
+        setLocalError('Pick a valid reminder date.')
+        return
+      }
+    }
     setSaving(true)
     setLocalError('')
     try {
-      await api.post(`/api/v1/leads/${lead.id}/calls`, { outcome: 'connected', summary })
+      if (editCall) {
+        const outcome = editCall.outcome === 'no_answer' ? 'no_answer' : 'connected'
+        await api.patch(`/api/v1/leads/${lead.id}/calls/${editCall.id}`, {
+          outcome,
+          summary,
+        })
+      } else {
+        await api.post(`/api/v1/leads/${lead.id}/calls`, { outcome: 'connected', summary })
+      }
+      if (reminderIso) {
+        await api.patch(`/api/v1/leads/${lead.id}`, {
+          plan_step: CUSTOM_STEP,
+          next_followup_at: reminderIso,
+        })
+      }
+      setEditCall(null)
       setForm({ ...form, call_summary: '' })
       await loadCalls(lead.id)
-      await onChanged(`Connected · ${lead.full_name}`)
+      await onChanged(
+        editCall
+          ? reminderIso
+            ? `Call updated · reminder scheduled · ${lead.full_name}`
+            : `Call updated · ${lead.full_name}`
+          : reminderIso
+            ? `Connected · reminder scheduled · ${lead.full_name}`
+            : `Connected · ${lead.full_name}`,
+      )
     } catch (requestError) {
-      setLocalError(requestError instanceof ApiError ? requestError.message : 'Could not save this call.')
+      setLocalError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : editCall
+            ? 'Could not update this call.'
+            : 'Could not save this call.',
+      )
     } finally {
       setSaving(false)
     }
@@ -528,7 +601,7 @@ export function ReminderLeadDrawer({
                   }
                 }}
               />
-              <Box sx={{ gridColumn: '1 / -1' }}>
+              <Box ref={thisCallFieldRef} sx={{ gridColumn: '1 / -1' }}>
                 <TextField
                   label="This call"
                   value={form.call_summary}
@@ -537,19 +610,37 @@ export function ReminderLeadDrawer({
                   minRows={3}
                   fullWidth
                   placeholder="What was said on this call"
-                  helperText="Each save keeps a separate summary. This box starts empty for the next call."
+                  helperText="Each save keeps a separate summary. Optionally set a reminder date below — both save together."
                   onChange={(event) => setForm({ ...form, call_summary: event.target.value })}
                 />
                 {canUpdate ? (
-                  <Button
-                    variant="contained"
-                    size="small"
-                    disabled={saving || !form.call_summary.trim()}
-                    onClick={() => void saveThisCall()}
-                    sx={{ mt: 1 }}
-                  >
-                    Save this call
-                  </Button>
+                  <Stack spacing={1.25} sx={{ mt: 1.25 }}>
+                    <TextField
+                      label="Schedule reminder"
+                      type="date"
+                      size="small"
+                      value={customDueDate}
+                      disabled={saving}
+                      InputLabelProps={{ shrink: true }}
+                      sx={{ maxWidth: 220 }}
+                      helperText={
+                        customDueDate
+                          ? 'This date is saved with the call.'
+                          : 'Optional. Leave empty to save the comment only.'
+                      }
+                      onChange={(event) => setCustomDueDate(event.target.value)}
+                    />
+                    <Box>
+                      <Button
+                        variant="contained"
+                        size="small"
+                        disabled={saving || !form.call_summary.trim()}
+                        onClick={() => void saveThisCall()}
+                      >
+                        {editCall ? 'Update' : 'Save this call'}
+                      </Button>
+                    </Box>
+                  </Stack>
                 ) : null}
               </Box>
               <TextField
@@ -688,46 +779,15 @@ export function ReminderLeadDrawer({
               })}
             </Box>
 
-            {/* Follow-up plan steps hidden — keep reminder schedule */}
+            {/* Reminder status — schedule a new date with Save this call above */}
             {canUpdate ? (
               <Box>
                 <Typography fontWeight={700} sx={{ mb: 1 }}>
-                  Schedule reminder
+                  Reminder
                 </Typography>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                  <TextField
-                    label="Due date"
-                    type="date"
-                    size="small"
-                    value={customDueDate}
-                    InputLabelProps={{ shrink: true }}
-                    sx={{ flex: 1, maxWidth: 220 }}
-                    onChange={(event) => setCustomDueDate(event.target.value)}
-                  />
-                  <Button
-                    variant="outlined"
-                    disabled={saving || !customDueDate}
-                    onClick={() => {
-                      const iso = dateInputToIsoNoon(customDueDate)
-                      if (!iso) {
-                        setLocalError('Pick a valid date.')
-                        return
-                      }
-                      void patch(
-                        {
-                          plan_step: CUSTOM_STEP,
-                          next_followup_at: iso,
-                        },
-                        `Reminder scheduled · ${lead.full_name}`,
-                      )
-                    }}
-                  >
-                    Set date
-                  </Button>
-                </Stack>
                 {lead.next_followup_at ? (
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 0.75 }}>
-                    <Typography variant="caption" color="text.secondary">
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <Typography variant="body2" color="text.secondary">
                       Current due {isoToDateInput(lead.next_followup_at)}
                     </Typography>
                     <Button
@@ -741,8 +801,8 @@ export function ReminderLeadDrawer({
                     </Button>
                   </Stack>
                 ) : (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-                    No reminder set for this lead.
+                  <Typography variant="body2" color="text.secondary">
+                    No reminder set. Pick a date under This call, then Save this call.
                   </Typography>
                 )}
               </Box>
@@ -830,34 +890,76 @@ export function ReminderLeadDrawer({
                   <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>
                     {calls.map((call) => {
                       const lines = structuredHistory(call.summary || '')
+                      const actions = canUpdate ? (
+                        <Stack direction="row" spacing={0.25} sx={{ flexShrink: 0 }}>
+                          <Tooltip title="Edit call">
+                            <span>
+                              <IconButton
+                                size="small"
+                                disabled={saving}
+                                aria-label="Edit call"
+                                onClick={() => openEditCall(call)}
+                                sx={{
+                                  width: 30,
+                                  height: 30,
+                                  borderRadius: '8px',
+                                  color: 'text.secondary',
+                                  '&:hover': { bgcolor: '#eef2f7', color: 'text.primary' },
+                                }}
+                              >
+                                <EditOutlinedIcon sx={{ fontSize: 18 }} />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                          <DeleteIconButton
+                            onClick={() => setDeleteCallTarget(call)}
+                            disabled={saving}
+                            tooltip="Delete call"
+                          />
+                        </Stack>
+                      ) : null
                       if (lines) {
-                        return lines.map((line, index) => (
-                          <Box component="li" key={`${call.id}-${index}`} sx={historyRowSx}>
-                            <Typography variant="body2" fontWeight={700}>
-                              {line.title}
-                              <Box component="span" sx={{ color: 'text.secondary', fontWeight: 500 }}>
-                                {' '}
-                                · {importedHistoryDate(line.title, lead) || formatActivityAt(call.created_at)}
+                        return (
+                          <Box component="li" key={call.id} sx={historyRowSx}>
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                              <Box sx={{ flex: 1, minWidth: 0 }}>
+                                {lines.map((line, index) => (
+                                  <Box key={`${call.id}-${index}`} sx={{ mb: index < lines.length - 1 ? 0.75 : 0 }}>
+                                    <Typography variant="body2" fontWeight={700}>
+                                      {line.title}
+                                      <Box component="span" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+                                        {' '}
+                                        · {importedHistoryDate(line.title, lead) || formatActivityAt(call.created_at)}
+                                      </Box>
+                                    </Typography>
+                                    <Typography variant="body2">{line.message}</Typography>
+                                  </Box>
+                                ))}
                               </Box>
-                            </Typography>
-                            <Typography variant="body2">{line.message}</Typography>
+                              {actions}
+                            </Stack>
                           </Box>
-                        ))
+                        )
                       }
                       return (
                         <Box component="li" key={call.id} sx={historyRowSx}>
-                          <Typography variant="body2" fontWeight={700}>
-                            {call.outcome === 'connected' ? 'Connected' : 'No answer'}
-                            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 500 }}>
-                              {' '}
-                              · {call.user_name} · {formatActivityAt(call.created_at)}
+                          <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              <Typography variant="body2" fontWeight={700}>
+                                {call.outcome === 'connected' ? 'Connected' : 'No answer'}
+                                <Box component="span" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+                                  {' '}
+                                  · {call.user_name} · {formatActivityAt(call.created_at)}
+                                </Box>
+                              </Typography>
+                              {call.summary ? (
+                                <Typography variant="body2" sx={{ whiteSpace: 'pre-line' }}>
+                                  {call.summary}
+                                </Typography>
+                              ) : null}
                             </Box>
-                          </Typography>
-                          {call.summary ? (
-                            <Typography variant="body2" sx={{ whiteSpace: 'pre-line' }}>
-                              {call.summary}
-                            </Typography>
-                          ) : null}
+                            {actions}
+                          </Stack>
                         </Box>
                       )
                     })}
@@ -950,6 +1052,16 @@ export function ReminderLeadDrawer({
           setConfirmClearOpen(false)
           if (lead) void patch({ next_followup_at: null }, `Reminder removed · ${lead.full_name}`)
         }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteCallTarget)}
+        title="Delete this call?"
+        description="Remove this entry from call history?"
+        confirmLabel="Delete"
+        loading={saving}
+        onCancel={() => setDeleteCallTarget(null)}
+        onConfirm={() => void confirmDeleteCall()}
       />
     </>
   )

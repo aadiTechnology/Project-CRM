@@ -559,6 +559,40 @@ async def test_lead_filters_and_pagination(client):
     assert (await client.get("/api/v1/leads", params={"owner_id": str(mate_id)})).json()["data"]["total"] == 0
 
 
+async def test_duplicate_mobile_is_rejected_in_company(client):
+    company_id = _add_company("North")
+    rep_id = _add_member("rep@example.com", "SALESPERSON", company_id=company_id)
+    mate_id = _add_member("mate@example.com", "SALESPERSON", company_id=company_id)
+    project_id = _add_project(company_id, member_ids=[rep_id, mate_id])
+
+    await _login(client, "rep@example.com")
+    headers = await csrf_headers(client)
+    first = await client.post(
+        "/api/v1/leads",
+        json=_lead_payload(full_name="First Lead", mobile="9876500011", project_id=str(project_id)),
+        headers=headers,
+    )
+    assert first.status_code == 201, first.text
+    first_id = first.json()["data"]["id"]
+
+    checked = await client.get("/api/v1/leads/check-mobile", params={"mobile": "9876500011"})
+    assert checked.status_code == 200
+    assert checked.json()["data"]["exists"] is True
+    assert checked.json()["data"]["lead_id"] == first_id
+
+    await _login(client, "mate@example.com")
+    headers = await csrf_headers(client)
+    duplicate = await client.post(
+        "/api/v1/leads",
+        json=_lead_payload(full_name="Copy Lead", mobile="9876500011", project_id=str(project_id)),
+        headers=headers,
+    )
+    assert duplicate.status_code == 409, duplicate.text
+    assert duplicate.json()["error"]["code"] == "CONFLICT"
+    assert duplicate.json()["error"]["details"][0]["field"] == "mobile"
+    assert duplicate.json()["error"]["details"][0]["message"] == "Already in CRM: First Lead (FIELD-0001)."
+
+
 async def test_lead_validation_rejects_incomplete_or_unknown_values(client):
     company_id = _add_company("North")
     rep_id = _add_member("rep@example.com", "SALESPERSON", company_id=company_id)

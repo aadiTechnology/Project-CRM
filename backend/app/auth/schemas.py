@@ -97,6 +97,18 @@ class RegisteredUser(BaseModel):
     roles: list[str]
 
 
+class ImpersonatorPublic(BaseModel):
+    id: str
+    full_name: str
+    email: str
+
+
+class ImpersonateRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    user_id: str = Field(min_length=36, max_length=36)
+
+
 class UserProfile(BaseModel):
     id: str
     full_name: str
@@ -110,3 +122,4 @@ class UserProfile(BaseModel):
     mobile: str | None
     roles: list[str]
     permissions: list[str]
+    impersonated_by: ImpersonatorPublic | None = None

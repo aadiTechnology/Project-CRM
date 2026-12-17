@@ -23,7 +23,10 @@ from app.core.config import get_settings
 from app.core.logging import log_event
 from app.core.password_policy import password_rule_failures
 from app.core.security import (
+    InvalidTokenError,
     create_access_token,
+    create_impersonator_token,
+    decode_impersonator_token,
     dummy_password_hash,
     generate_opaque_token,
     hash_opaque_token,
@@ -211,6 +214,114 @@ def authenticate(db: Session, payload: LoginRequest, ip_address: str | None) -> 
     )
     db.commit()
     log_event(logger, "authentication_success", user_id=str(user.id))
+    return session
+
+
+def _role_names(user: User) -> set[str]:
+    return {link.role.name for link in user.user_roles}
+
+
+def resolve_impersonator(db: Session, raw_token: str | None) -> User | None:
+    if not raw_token:
+        return None
+    try:
+        payload = decode_impersonator_token(raw_token)
+        user_id = uuid.UUID(str(payload["sub"]))
+    except (InvalidTokenError, ValueError):
+        return None
+    user = get_user_by_id(db, user_id)
+    if user is None or not user.is_active:
+        return None
+    if int(payload["sv"]) != user.session_version:
+        return None
+    if RoleName.SUPER_ADMIN not in _role_names(user):
+        return None
+    return user
+
+
+def start_impersonation(
+    db: Session,
+    actor: User,
+    target_user_id: uuid.UUID,
+    ip_address: str | None,
+    *,
+    existing_impersonator_token: str | None,
+) -> tuple[IssuedSession, str]:
+    """Switch the session to another user. Only Super Admin. No password required."""
+    impersonator = resolve_impersonator(db, existing_impersonator_token)
+    if impersonator is None:
+        if RoleName.SUPER_ADMIN not in _role_names(actor):
+            raise AppError(
+                ErrorCode.FORBIDDEN,
+                "Only a Super Admin can sign in as another user.",
+                403,
+            )
+        impersonator = actor
+
+    if target_user_id in {actor.id, impersonator.id}:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "You are already that user.", 422)
+
+    target = get_user_by_id(db, target_user_id)
+    if target is None:
+        raise AppError(ErrorCode.NOT_FOUND, "User not found.", 404)
+    if not target.is_active:
+        raise AppError(ErrorCode.ACCOUNT_INACTIVE, "This account is inactive.", 403)
+
+    session = _issue_session(db, target, remember_me=False)
+    token = create_impersonator_token(
+        user_id=str(impersonator.id),
+        session_version=impersonator.session_version,
+    )
+    record_audit(
+        db,
+        action="impersonation_started",
+        actor_id=impersonator.id,
+        target_type="user",
+        target_id=target.id,
+        context={
+            "impersonator_email": impersonator.email,
+            "target_email": target.email,
+        },
+        ip_address=ip_address,
+    )
+    db.commit()
+    log_event(
+        logger,
+        "impersonation_started",
+        actor_id=str(impersonator.id),
+        target_id=str(target.id),
+    )
+    return session, token
+
+
+def stop_impersonation(
+    db: Session,
+    raw_impersonator_token: str | None,
+    raw_refresh: str | None,
+    ip_address: str | None,
+) -> IssuedSession:
+    impersonator = resolve_impersonator(db, raw_impersonator_token)
+    if impersonator is None:
+        raise AppError(
+            ErrorCode.FORBIDDEN,
+            "You are not viewing as another user.",
+            403,
+        )
+    if raw_refresh:
+        stored = find_refresh_token(db, raw_refresh)
+        if stored is not None and stored.revoked_at is None:
+            stored.revoked_at = datetime.now(UTC)
+    session = _issue_session(db, impersonator, remember_me=False)
+    record_audit(
+        db,
+        action="impersonation_stopped",
+        actor_id=impersonator.id,
+        target_type="user",
+        target_id=impersonator.id,
+        ip_address=ip_address,
+    )
+    db.commit()
+    log_event(logger, "impersonation_stopped", actor_id=str(impersonator.id))
     return session
 
 

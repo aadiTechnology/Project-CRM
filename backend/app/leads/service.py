@@ -26,6 +26,7 @@ from app.leads.schemas import (
     LeadActivityList,
     LeadCallList,
     LeadCallPublic,
+    UpdateLeadCallRequest,
     UpdateLeadRequest,
     normalize_priority,
     normalize_status,
@@ -103,6 +104,59 @@ def _clean_mobile(value: str | None, field: str) -> str | None:
     if _MOBILE.fullmatch(value) is None or not 8 <= len(digits) <= 15:
         raise _validation(field, "INVALID_MOBILE", "Enter a valid mobile number.")
     return value
+
+
+def _mobile_digits(value: str | None) -> str:
+    return "".join(character for character in (value or "") if character.isdigit())
+
+
+def find_lead_by_mobile(
+    db: Session,
+    *,
+    company_id: uuid.UUID,
+    mobile: str,
+    exclude_lead_id: uuid.UUID | None = None,
+) -> Lead | None:
+    """Match an active lead in the company by digits-only mobile number."""
+    digits = _mobile_digits(mobile)
+    if not digits:
+        return None
+    stmt = select(Lead).where(Lead.company_id == company_id, Lead.is_deleted.is_(False))
+    if exclude_lead_id is not None:
+        stmt = stmt.where(Lead.id != exclude_lead_id)
+    for lead in db.scalars(stmt).all():
+        if _mobile_digits(lead.mobile) == digits:
+            return lead
+    return None
+
+
+def _require_unique_mobile(
+    db: Session,
+    *,
+    company_id: uuid.UUID,
+    mobile: str,
+    exclude_lead_id: uuid.UUID | None = None,
+) -> None:
+    existing = find_lead_by_mobile(
+        db,
+        company_id=company_id,
+        mobile=mobile,
+        exclude_lead_id=exclude_lead_id,
+    )
+    if existing is None:
+        return
+    raise AppError(
+        ErrorCode.CONFLICT,
+        "This mobile number is already in the CRM.",
+        409,
+        details=[
+            {
+                "field": "mobile",
+                "code": "DUPLICATE_MOBILE",
+                "message": f"Already in CRM: {existing.full_name} ({existing.lead_number}).",
+            }
+        ],
+    )
 
 
 def _active_company(db: Session, company_id: uuid.UUID) -> Company:
@@ -344,6 +398,7 @@ def create_lead(
         raise _validation("mobile", "REQUIRED", "Mobile is required.")
     alternate = _clean_mobile(payload.alternate_mobile, "alternate_mobile")
     company_id = _company_id_for_create(db, actor, payload.company_id)
+    _require_unique_mobile(db, company_id=company_id, mobile=mobile)
     owner_id = actor.id if payload.owner_id is None else payload.owner_id
     if payload.owner_id is None and actor.company_id != company_id:
         raise _validation("owner_id", "REQUIRED", "Owner is required.")
@@ -465,6 +520,13 @@ def update_lead(
         mobile = _clean_mobile(payload.mobile, "mobile")
         if mobile is None:
             raise _validation("mobile", "REQUIRED", "Mobile is required.")
+        if _mobile_digits(mobile) != _mobile_digits(lead.mobile):
+            _require_unique_mobile(
+                db,
+                company_id=lead.company_id,
+                mobile=mobile,
+                exclude_lead_id=lead.id,
+            )
         lead.mobile = mobile
         changed.append("mobile")
     if "alternate_mobile" in fields:
@@ -944,3 +1006,105 @@ def create_lead_call(
         summary=call.summary,
         created_at=call.created_at,
     )
+
+
+def _call_public(db: Session, call: LeadCall) -> LeadCallPublic:
+    user_name = "Someone"
+    if call.user_id is not None:
+        owner = db.get(User, call.user_id)
+        if owner is not None and owner.full_name:
+            user_name = owner.full_name
+    return LeadCallPublic(
+        id=str(call.id),
+        lead_id=str(call.lead_id),
+        user_id=None if call.user_id is None else str(call.user_id),
+        user_name=user_name,
+        outcome=call.outcome,
+        summary=call.summary,
+        created_at=call.created_at,
+    )
+
+
+def _sync_lead_call_summary(db: Session, lead: Lead) -> None:
+    """Keep the lead's latest call_summary aligned with the newest call note."""
+    latest = db.scalars(
+        select(LeadCall).where(LeadCall.lead_id == lead.id).order_by(LeadCall.created_at.desc()).limit(1)
+    ).first()
+    lead.call_summary = None if latest is None else latest.summary
+    lead.updated_at = datetime.now(UTC)
+
+
+def _get_lead_call(db: Session, actor: User, lead_id: uuid.UUID, call_id: uuid.UUID) -> tuple[Lead, LeadCall]:
+    lead = _visible(db, actor, lead_id)
+    call = db.get(LeadCall, call_id)
+    if call is None or call.lead_id != lead.id:
+        raise AppError(ErrorCode.NOT_FOUND, "Call not found.", 404)
+    return lead, call
+
+
+def update_lead_call(
+    db: Session,
+    *,
+    actor: User,
+    lead_id: uuid.UUID,
+    call_id: uuid.UUID,
+    payload: UpdateLeadCallRequest,
+    ip_address: str | None,
+) -> LeadCallPublic:
+    fields = payload.model_fields_set
+    if not fields:
+        raise _validation("request", "REQUIRED", "Provide at least one field to update.")
+    lead, call = _get_lead_call(db, actor, lead_id, call_id)
+    if "outcome" in fields and payload.outcome is not None:
+        call.outcome = payload.outcome
+    if "summary" in fields:
+        call.summary = payload.summary
+    if call.outcome == "connected" and not (call.summary or "").strip():
+        raise _validation("summary", "REQUIRED", "Write what was said on this call.")
+    db.flush()
+    _sync_lead_call_summary(db, lead)
+    record_audit(
+        db,
+        action="lead_call_updated",
+        actor_id=actor.id,
+        target_type="lead_call",
+        target_id=call.id,
+        context={"outcome": call.outcome, "summary": call.summary, "lead_id": str(lead.id)},
+        ip_address=ip_address,
+    )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        logger.exception("lead_call_update_failed", extra={"call_id": str(call_id)})
+        raise AppError(
+            ErrorCode.CONFLICT,
+            "This call could not be updated. Try again.",
+            409,
+        ) from None
+    db.refresh(call)
+    return _call_public(db, call)
+
+
+def delete_lead_call(
+    db: Session,
+    *,
+    actor: User,
+    lead_id: uuid.UUID,
+    call_id: uuid.UUID,
+    ip_address: str | None,
+) -> None:
+    lead, call = _get_lead_call(db, actor, lead_id, call_id)
+    record_audit(
+        db,
+        action="lead_call_deleted",
+        actor_id=actor.id,
+        target_type="lead_call",
+        target_id=call.id,
+        context={"lead_id": str(lead.id), "outcome": call.outcome},
+        ip_address=ip_address,
+    )
+    db.delete(call)
+    db.flush()
+    _sync_lead_call_summary(db, lead)
+    db.commit()

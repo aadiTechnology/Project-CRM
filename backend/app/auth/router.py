@@ -1,9 +1,17 @@
 """Authentication HTTP routes. Handlers delegate to the auth service."""
 
+import uuid
+
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
-from app.auth.cookies import clear_session_cookies, ensure_csrf_cookie, set_session_cookies
+from app.auth.cookies import (
+    clear_impersonator_cookie,
+    clear_session_cookies,
+    ensure_csrf_cookie,
+    set_impersonator_cookie,
+    set_session_cookies,
+)
 from app.auth.dependencies import (
     client_ip,
     get_current_user,
@@ -15,6 +23,7 @@ from app.auth.dependencies import (
 )
 from app.auth.schemas import (
     ForgotPasswordRequest,
+    ImpersonateRequest,
     LoginRequest,
     RegisteredUser,
     RegisterRequest,
@@ -29,11 +38,15 @@ from app.auth.service import (
     register_user,
     request_password_reset,
     reset_password,
+    resolve_impersonator,
+    start_impersonation,
+    stop_impersonation,
 )
+from app.common.exceptions import AppError, ErrorCode
 from app.common.responses import ApiResponse, CsrfData, PasswordPolicyData, error_responses
 from app.core.database import get_db
 from app.core.password_policy import current_password_policy
-from app.core.security import CSRF_COOKIE, REFRESH_COOKIE
+from app.core.security import CSRF_COOKIE, IMPERSONATOR_COOKIE, REFRESH_COOKIE
 from app.email.sender import EmailSender, get_email_sender
 from app.users.models import User
 from app.users.schemas import to_registered_user, to_user_profile
@@ -117,6 +130,7 @@ def login(
 ) -> ApiResponse[UserProfile]:
     session = authenticate(db, payload, client_ip(request))
     set_session_cookies(response, session)
+    clear_impersonator_cookie(response)
     return ApiResponse(data=to_user_profile(db, session.user), message="Login successful.")
 
 
@@ -154,7 +168,11 @@ def refresh(
 ) -> ApiResponse[UserProfile]:
     session = refresh_session(db, request.cookies.get(REFRESH_COOKIE))
     set_session_cookies(response, session)
-    return ApiResponse(data=to_user_profile(db, session.user), message="Session refreshed.")
+    impersonator = resolve_impersonator(db, request.cookies.get(IMPERSONATOR_COOKIE))
+    return ApiResponse(
+        data=to_user_profile(db, session.user, impersonator=impersonator),
+        message="Session refreshed.",
+    )
 
 
 @router.get(
@@ -165,10 +183,76 @@ def refresh(
     responses=error_responses(401),
 )
 def me(
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> ApiResponse[UserProfile]:
-    return ApiResponse(data=to_user_profile(db, user), message="Success")
+    impersonator = resolve_impersonator(db, request.cookies.get(IMPERSONATOR_COOKIE))
+    return ApiResponse(
+        data=to_user_profile(db, user, impersonator=impersonator),
+        message="Success",
+    )
+
+
+@router.post(
+    "/impersonate",
+    response_model=ApiResponse[UserProfile],
+    summary="Sign in as another user (Super Admin)",
+    description=(
+        "Issues a session for the target user without their password. "
+        "Only Super Admin. A banner cookie lets the admin switch back." + _CSRF_NOTE
+    ),
+    responses=error_responses(401, 403, 404, 422),
+)
+def impersonate(
+    payload: ImpersonateRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    actor: User = Depends(get_current_user),
+) -> ApiResponse[UserProfile]:
+    try:
+        target_id = uuid.UUID(payload.user_id)
+    except ValueError:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "Invalid user id.", 422) from None
+
+    session, impersonator_token = start_impersonation(
+        db,
+        actor,
+        target_id,
+        client_ip(request),
+        existing_impersonator_token=request.cookies.get(IMPERSONATOR_COOKIE),
+    )
+    set_session_cookies(response, session)
+    set_impersonator_cookie(response, impersonator_token)
+    impersonator = resolve_impersonator(db, impersonator_token)
+    return ApiResponse(
+        data=to_user_profile(db, session.user, impersonator=impersonator),
+        message="Signed in as user.",
+    )
+
+
+@router.post(
+    "/stop-impersonation",
+    response_model=ApiResponse[UserProfile],
+    summary="Return to Super Admin after impersonation",
+    description="Restores the Super Admin session and clears the impersonation cookie." + _CSRF_NOTE,
+    responses=error_responses(401, 403),
+)
+def stop_impersonation_route(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> ApiResponse[UserProfile]:
+    session = stop_impersonation(
+        db,
+        request.cookies.get(IMPERSONATOR_COOKIE),
+        request.cookies.get(REFRESH_COOKIE),
+        client_ip(request),
+    )
+    set_session_cookies(response, session)
+    clear_impersonator_cookie(response)
+    return ApiResponse(data=to_user_profile(db, session.user), message="Returned to Super Admin.")
 
 
 @router.post(

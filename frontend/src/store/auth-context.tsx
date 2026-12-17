@@ -22,6 +22,8 @@ interface AuthContextValue {
   register: (input: RegisterInput) => Promise<string>
   logout: () => Promise<void>
   refreshUser: () => Promise<UserProfile | null>
+  impersonate: (userId: string) => Promise<UserProfile>
+  stopImpersonation: () => Promise<UserProfile>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -119,9 +121,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const impersonate = useCallback(async (userId: string) => {
+    await ensureCsrf(true)
+    const result = await api.post<UserProfile>('/api/v1/auth/impersonate', { user_id: userId })
+    setUser(result.data)
+    setStatus('authenticated')
+    return result.data
+  }, [])
+
+  const stopImpersonation = useCallback(async () => {
+    await ensureCsrf(true)
+    const result = await api.post<UserProfile>('/api/v1/auth/stop-impersonation')
+    setUser(result.data)
+    setStatus('authenticated')
+    return result.data
+  }, [])
+
   const value = useMemo(
-    () => ({ status, user, login, register, logout, refreshUser }),
-    [status, user, login, register, logout, refreshUser],
+    () => ({ status, user, login, register, logout, refreshUser, impersonate, stopImpersonation }),
+    [status, user, login, register, logout, refreshUser, impersonate, stopImpersonation],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

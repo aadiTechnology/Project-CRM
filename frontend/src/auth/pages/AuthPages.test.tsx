@@ -39,7 +39,16 @@ function renderPage(ui: ReactNode, path = '/login') {
   render(
     <ThemeProvider theme={theme}>
       <AuthContext.Provider
-        value={{ status: 'unauthenticated', user: null, login, register, logout: vi.fn(), refreshUser: vi.fn() }}
+        value={{
+          status: 'unauthenticated',
+          user: null,
+          login,
+          register,
+          logout: vi.fn(),
+          refreshUser: vi.fn(),
+          impersonate: vi.fn(),
+          stopImpersonation: vi.fn(),
+        }}
       >
         <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
       </AuthContext.Provider>
@@ -120,6 +129,8 @@ describe('authentication forms', () => {
             register: vi.fn(),
             logout: vi.fn(),
             refreshUser: vi.fn(),
+            impersonate: vi.fn(),
+            stopImpersonation: vi.fn(),
           }}
         >
           <MemoryRouter initialEntries={['/login']}>

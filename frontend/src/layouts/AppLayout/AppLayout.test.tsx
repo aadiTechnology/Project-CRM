@@ -45,6 +45,8 @@ function renderShell(user: UserProfile, path = '/app') {
           register: vi.fn(),
           logout: vi.fn(),
           refreshUser: vi.fn(),
+          impersonate: vi.fn(),
+          stopImpersonation: vi.fn(),
         }}
       >
         <MemoryRouter initialEntries={[path]}>

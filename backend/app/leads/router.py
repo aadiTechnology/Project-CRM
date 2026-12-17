@@ -23,6 +23,8 @@ from app.leads.schemas import (
     LeadPlanStep,
     LeadPriority,
     LeadPublic,
+    MobileCheckResult,
+    UpdateLeadCallRequest,
     UpdateLeadRequest,
     to_lead_public,
 )
@@ -30,6 +32,8 @@ from app.leads.service import (
     LeadFilters,
     create_lead,
     delete_lead,
+    delete_lead_call,
+    find_lead_by_mobile,
     get_lead,
     create_lead_call,
     list_lead_activity,
@@ -38,7 +42,9 @@ from app.leads.service import (
     project_names_for_leads,
     reassign_leads,
     update_lead,
+    update_lead_call,
 )
+from app.users.service import is_platform_admin
 from app.users.models import User
 
 router = APIRouter()
@@ -121,6 +127,39 @@ def get_leads(
     return ApiResponse(
         data=LeadListData(items=[_public(lead, names) for lead in leads], total=total),
         message="Success",
+    )
+
+
+@router.get(
+    "/check-mobile",
+    response_model=ApiResponse[MobileCheckResult],
+    summary="Check whether a mobile number already exists in the company",
+    description=(
+        "Used while creating or editing a lead so the user knows the contact is already in the CRM. "
+        "Matches digits only within the caller's company."
+    ),
+    responses=error_responses(401, 403, 422),
+)
+def check_mobile(
+    mobile: str = Query(min_length=1, max_length=20),
+    actor: User = Depends(require_permission("leads.read")),
+    db: Session = Depends(get_db),
+) -> ApiResponse[MobileCheckResult]:
+    if is_platform_admin(actor) and actor.company_id is None:
+        return ApiResponse(data=MobileCheckResult(exists=False), message="Success")
+    if actor.company_id is None:
+        return ApiResponse(data=MobileCheckResult(exists=False), message="Success")
+    existing = find_lead_by_mobile(db, company_id=actor.company_id, mobile=mobile)
+    if existing is None:
+        return ApiResponse(data=MobileCheckResult(exists=False), message="Success")
+    return ApiResponse(
+        data=MobileCheckResult(
+            exists=True,
+            lead_id=str(existing.id),
+            lead_number=existing.lead_number,
+            full_name=existing.full_name,
+        ),
+        message=f"Already in CRM: {existing.full_name} ({existing.lead_number}).",
     )
 
 
@@ -248,6 +287,56 @@ def post_lead_call(
     )
     label = "Connected" if created.outcome == "connected" else "No answer"
     return ApiResponse(data=created, message=f"{label} saved.")
+
+
+@router.patch(
+    "/{lead_id}/calls/{call_id}",
+    response_model=ApiResponse[LeadCallPublic],
+    summary="Update a logged call",
+    description="Edits the outcome or summary of one call on the lead.",
+    responses=error_responses(401, 403, 404, 409, 422),
+)
+def patch_lead_call(
+    lead_id: uuid.UUID,
+    call_id: uuid.UUID,
+    payload: UpdateLeadCallRequest,
+    request: Request,
+    actor: User = Depends(require_permission("leads.update")),
+    db: Session = Depends(get_db),
+) -> ApiResponse[LeadCallPublic]:
+    updated = update_lead_call(
+        db,
+        actor=actor,
+        lead_id=lead_id,
+        call_id=call_id,
+        payload=payload,
+        ip_address=client_ip(request),
+    )
+    return ApiResponse(data=updated, message="Call updated.")
+
+
+@router.delete(
+    "/{lead_id}/calls/{call_id}",
+    response_model=ApiResponse[dict[str, str]],
+    summary="Delete a logged call",
+    description="Removes one call from the lead's call history.",
+    responses=error_responses(401, 403, 404),
+)
+def remove_lead_call(
+    lead_id: uuid.UUID,
+    call_id: uuid.UUID,
+    request: Request,
+    actor: User = Depends(require_permission("leads.update")),
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, str]]:
+    delete_lead_call(
+        db,
+        actor=actor,
+        lead_id=lead_id,
+        call_id=call_id,
+        ip_address=client_ip(request),
+    )
+    return ApiResponse(data={"id": str(call_id)}, message="Call deleted.")
 
 
 @router.get(

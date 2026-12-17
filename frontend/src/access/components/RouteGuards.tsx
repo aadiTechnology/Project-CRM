@@ -42,7 +42,8 @@ export function PermissionRoute({
     return <Navigate to="/login" replace />
   }
   if (!user?.permissions.includes(permission)) {
-    return <Navigate to="/app/access-denied" replace />
+    // Land on that role's home (e.g. after Super Admin "sign in as") — not Access denied.
+    return <Navigate to={homePathForRoles(user?.roles ?? [])} replace />
   }
   return children
 }
@@ -62,7 +63,7 @@ export function RoleRoute({
     return <Navigate to="/login" replace />
   }
   if (!user?.roles.some((role) => roles.includes(role))) {
-    return <Navigate to="/app/access-denied" replace />
+    return <Navigate to={homePathForRoles(user?.roles ?? [])} replace />
   }
   return children
 }

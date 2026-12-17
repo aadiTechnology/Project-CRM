@@ -14,9 +14,11 @@ from app.core.config import get_settings
 
 ACCESS_COOKIE = "access_token"
 REFRESH_COOKIE = "refresh_token"
+IMPERSONATOR_COOKIE = "impersonator_token"
 CSRF_COOKIE = "csrf_token"
 CSRF_HEADER = "x-csrf-token"
 JWT_ALGORITHM = "HS256"
+IMPERSONATOR_TOKEN_HOURS = 12
 
 
 class InvalidTokenError(Exception):
@@ -77,6 +79,20 @@ def create_access_token(*, user_id: str, session_version: int) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=JWT_ALGORITHM)
 
 
+def create_impersonator_token(*, user_id: str, session_version: int) -> str:
+    """Signed marker so a Super Admin can return after viewing as another user."""
+    settings = get_settings()
+    now = datetime.now(UTC)
+    payload = {
+        "sub": user_id,
+        "type": "impersonator",
+        "sv": session_version,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(hours=IMPERSONATOR_TOKEN_HOURS)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm=JWT_ALGORITHM)
+
+
 def decode_access_token(token: str) -> dict[str, Any]:
     settings = get_settings()
     try:
@@ -84,5 +100,16 @@ def decode_access_token(token: str) -> dict[str, Any]:
     except jwt.PyJWTError as exc:
         raise InvalidTokenError from exc
     if payload.get("type") != "access" or "sub" not in payload or "sv" not in payload:
+        raise InvalidTokenError
+    return payload
+
+
+def decode_impersonator_token(token: str) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=[JWT_ALGORITHM])
+    except jwt.PyJWTError as exc:
+        raise InvalidTokenError from exc
+    if payload.get("type") != "impersonator" or "sub" not in payload or "sv" not in payload:
         raise InvalidTokenError
     return payload
