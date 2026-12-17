@@ -38,12 +38,22 @@ def require_super_admin(actor: User) -> None:
         raise _forbidden()
 
 
-def _counts(db: Session, company_id: uuid.UUID) -> tuple[int, int, int, int]:
+def _counts(db: Session, company_id: uuid.UUID) -> tuple[int, int, int, int, int]:
+    """Return users, projects, teams, active leads (UI), all leads (delete guard)."""
     users = db.scalar(select(func.count()).select_from(User).where(User.company_id == company_id)) or 0
     projects = db.scalar(select(func.count()).select_from(Project).where(Project.company_id == company_id)) or 0
     teams = db.scalar(select(func.count()).select_from(Team).where(Team.company_id == company_id)) or 0
-    leads = db.scalar(select(func.count()).select_from(Lead).where(Lead.company_id == company_id)) or 0
-    return int(users), int(projects), int(teams), int(leads)
+    active_leads = (
+        db.scalar(
+            select(func.count())
+            .select_from(Lead)
+            .where(Lead.company_id == company_id, Lead.is_deleted.is_(False))
+        )
+        or 0
+    )
+    # Soft-deleted rows still block FK delete; keep them in the guard count.
+    all_leads = db.scalar(select(func.count()).select_from(Lead).where(Lead.company_id == company_id)) or 0
+    return int(users), int(projects), int(teams), int(active_leads), int(all_leads)
 
 
 def _profile_snapshot(company: Company) -> dict[str, str | None]:
@@ -77,7 +87,7 @@ def _apply_profile(company: Company, payload: CreateBusinessRequest | UpdateBusi
 
 
 def _to_public(db: Session, company: Company) -> BusinessPublic:
-    user_count, project_count, team_count, lead_count = _counts(db, company.id)
+    user_count, project_count, team_count, active_leads, all_leads = _counts(db, company.id)
     return BusinessPublic(
         id=str(company.id),
         name=company.name,
@@ -94,8 +104,8 @@ def _to_public(db: Session, company: Company) -> BusinessPublic:
         user_count=user_count,
         project_count=project_count,
         team_count=team_count,
-        lead_count=lead_count,
-        can_delete=user_count + project_count + team_count + lead_count == 0,
+        lead_count=active_leads,
+        can_delete=user_count + project_count + team_count + all_leads == 0,
     )
 
 
@@ -180,8 +190,8 @@ def delete_business(
     company = db.get(Company, company_id)
     if company is None:
         raise AppError(ErrorCode.NOT_FOUND, "Business not found.", 404)
-    user_count, project_count, team_count, lead_count = _counts(db, company.id)
-    if user_count + project_count + team_count + lead_count > 0:
+    user_count, project_count, team_count, _active_leads, all_leads = _counts(db, company.id)
+    if user_count + project_count + team_count + all_leads > 0:
         raise AppError(
             ErrorCode.CONFLICT,
             "This business still has users, projects, teams, or leads. Remove those first, or set the business inactive.",
