@@ -58,6 +58,8 @@ _COMMON_ALIASES: dict[str, str] = {
     "requirement": "requirement",
     "requirement type": "requirement",
     "requirement details": "requirement",
+    "requirements details": "requirement",
+    "requirements detail": "requirement",
     "lead source": "lead_source",
     "source": "lead_source",
     "amount": "expected_value",
@@ -71,6 +73,8 @@ _COMMON_ALIASES: dict[str, str] = {
     "converted": "status",
     "enquiry date": "enquiry_date",
     "enquiry": "enquiry_date",
+    "inquiry date": "enquiry_date",
+    "inquiry": "enquiry_date",
     "call summary": "call_summary",
     "next follow-up": "next_followup_at",
     "next follow up": "next_followup_at",
@@ -88,6 +92,12 @@ _NOTE_ALIASES = frozenset(
         "followup comments ",
         "discussion summary",
         "remarks",
+        "comment",
+        "comments",
+        "note",
+        "notes",
+        "call notes",
+        "call note",
     }
 )
 
@@ -123,10 +133,19 @@ def _norm_header(value: object) -> str:
     return text.rstrip(".")
 
 
+def _is_followup_date_header(header: str) -> bool:
+    """Follow Up date / Follow Up date 1 / Follow-up date 2 → reminder date, not a note."""
+    if not header or "date" not in header:
+        return False
+    return bool(re.match(r"^(next\s+)?follow[\s-]?up\s*date", header))
+
+
 def _is_note_header(header: str) -> bool:
     if not header:
         return False
-    if header.startswith("next follow"):
+    if header.startswith("next follow") and "date" in header:
+        return False
+    if _is_followup_date_header(header):
         return False
     if header in _NOTE_ALIASES:
         return True
@@ -134,7 +153,25 @@ def _is_note_header(header: str) -> bool:
         return True
     if header.startswith("discussion summary"):
         return True
+    if header.startswith("comment") or header.startswith("note"):
+        return True
+    # Excel sheets like "FOLLOW UP 1 - Details", "FOLLOW UP 3", "Follow up 2 details"
+    if re.match(r"^follow[\s-]?up(\s+\d+)?(\s*[-–:]?\s*details?)?$", header):
+        return True
+    if re.match(r"^follow[\s-]?up\s+\d+", header):
+        return True
     return False
+
+
+def _note_title_from_header(header: str) -> str | None:
+    match = re.match(r"^follow[\s-]?up\s*(\d+)", header)
+    if match:
+        return f"Follow-up {match.group(1)}"
+    if header in {"remarks", "comment", "comments", "notes", "note", "discussion summary"}:
+        return "Imported note"
+    if "call summary" in header or header in {"call notes", "call note"}:
+        return "Call summary"
+    return None
 
 
 def _cell_text(value: object) -> str | None:
@@ -245,10 +282,19 @@ def _map_status_raw(raw: object) -> str | None:
 
 def _notes_field_key(fields: list[LeadField]) -> str | None:
     by_label = {_norm_header(field.label): field.key for field in fields}
-    for label in ("follow-up notes", "follow up notes", "call summary", "remarks"):
+    for label in (
+        "follow-up notes",
+        "follow up notes",
+        "call summary",
+        "remarks",
+        "comment",
+        "comments",
+        "notes",
+        "discussion summary",
+    ):
         if label in by_label:
             return by_label[label]
-    for key in ("follow_up_notes", "followup_notes", "call_summary", "remarks"):
+    for key in ("follow_up_notes", "followup_notes", "call_summary", "remarks", "comments", "notes"):
         if any(field.key == key for field in fields):
             return key
     return None
@@ -292,21 +338,77 @@ def _default_followup() -> datetime:
     return datetime(tomorrow.year, tomorrow.month, tomorrow.day, 12, 0, tzinfo=UTC)
 
 
+def _mobile_digits(mobile: str) -> str:
+    return "".join(ch for ch in mobile if ch.isdigit())
+
+
 def _find_existing_mobile(db: Session, company_id: uuid.UUID, mobile: str) -> bool:
-    digits = "".join(ch for ch in mobile if ch.isdigit())
+    return _find_lead_by_mobile(db, company_id, mobile) is not None
+
+
+def _find_lead_by_mobile(db: Session, company_id: uuid.UUID, mobile: str) -> Lead | None:
+    digits = _mobile_digits(mobile)
     if not digits:
-        return False
+        return None
     rows = db.scalars(
-        select(Lead.mobile).where(
+        select(Lead).where(
             Lead.company_id == company_id,
             Lead.is_deleted.is_(False),
         )
     ).all()
     for existing in rows:
-        existing_digits = "".join(ch for ch in (existing or "") if ch.isdigit())
+        existing_digits = _mobile_digits(existing.mobile or "")
         if existing_digits and existing_digits == digits:
-            return True
-    return False
+            return existing
+    return None
+
+
+def _attach_notes_to_lead(
+    db: Session,
+    *,
+    lead: Lead,
+    notes: str,
+    actor: User,
+) -> bool:
+    """Add imported follow-up comments onto an existing lead's call history."""
+    text = (notes or "").strip()
+    if not text:
+        return False
+    from app.leads.models import LeadCall
+
+    existing = {
+        (row or "").strip()
+        for row in db.scalars(select(LeadCall.summary).where(LeadCall.lead_id == lead.id)).all()
+    }
+    if text in existing:
+        return False
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if lines and all(line in existing for line in lines):
+        return False
+    stamp = lead.created_at
+    if lead.enquiry_date is not None:
+        stamp = datetime(
+            lead.enquiry_date.year,
+            lead.enquiry_date.month,
+            lead.enquiry_date.day,
+            12,
+            0,
+            tzinfo=UTC,
+        )
+    db.add(
+        LeadCall(
+            lead_id=lead.id,
+            user_id=actor.id,
+            outcome="connected",
+            summary=text,
+            created_at=stamp,
+        )
+    )
+    if not (lead.call_summary or "").strip():
+        lead.call_summary = text
+    lead.updated_at = datetime.now(UTC)
+    db.commit()
+    return True
 
 
 def import_leads_from_excel(
@@ -373,6 +475,9 @@ def import_leads_from_excel(
             continue
         if _is_note_header(header):
             note_indexes.append(index)
+            continue
+        if _is_followup_date_header(header):
+            column_common[index] = "next_followup_at"
             continue
         common = _COMMON_ALIASES.get(header)
         if common:
@@ -446,17 +551,20 @@ def import_leads_from_excel(
             if index >= len(row):
                 continue
             text = _cell_text(row[index])
-            if text:
-                note_parts.append(text)
-        if note_parts:
-            merged = "\n\n".join(note_parts)
+            if not text:
+                continue
+            title = _note_title_from_header(headers[index] if index < len(headers) else "")
+            note_parts.append(f"{title}: {text}" if title else text)
+        merged_notes = "\n".join(note_parts) if note_parts else ""
+        if merged_notes:
+            # Keep custom notes field when the project has one…
             if notes_key:
-                extras[notes_key] = merged
-            else:
-                existing_summary = _cell_text(values.get("call_summary")) or ""
-                values["call_summary"] = (
-                    f"{existing_summary}\n\n{merged}".strip() if existing_summary else merged
-                )
+                extras[notes_key] = merged_notes
+            # …and always put notes on call_summary so Call history gets a LeadCall row.
+            existing_summary = _cell_text(values.get("call_summary")) or ""
+            values["call_summary"] = (
+                f"{existing_summary}\n{merged_notes}".strip() if existing_summary else merged_notes
+            )
 
         priority = _map_priority(values.get("priority"))
         status_raw = _map_status_raw(values.get("status"))
@@ -514,16 +622,23 @@ def import_leads_from_excel(
         if project is None:
             raise AppError(ErrorCode.VALIDATION_ERROR, "Choose a project.", 422)
         company_id = project.company_id
-        if _find_existing_mobile(db, company_id, mobile):
-            skipped += 1
-            errors.append(
-                ImportLeadError(
-                    row=row_offset,
-                    message="Skipped — mobile already exists.",
-                    name=full_name,
-                    mobile=mobile,
+        existing_lead = _find_lead_by_mobile(db, company_id, mobile)
+        if existing_lead is not None:
+            notes_text = _cell_text(values.get("call_summary")) or ""
+            if notes_text and _attach_notes_to_lead(
+                db, lead=existing_lead, notes=notes_text, actor=actor
+            ):
+                created += 1
+            else:
+                skipped += 1
+                errors.append(
+                    ImportLeadError(
+                        row=row_offset,
+                        message="Skipped — mobile already exists.",
+                        name=full_name,
+                        mobile=mobile,
+                    )
                 )
-            )
             continue
 
         try:

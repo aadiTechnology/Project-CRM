@@ -125,7 +125,15 @@ const NOTE_LABELS = new Set([
   'follow up notes',
   'remarks',
   'discussion summary',
+  'comment',
+  'comments',
+  'note',
+  'notes',
+  'call notes',
+  'call note',
 ])
+
+const NOTE_KEYS = new Set(['follow_up_notes', 'followup_notes', 'remarks', 'comments', 'notes', 'call_summary'])
 
 function extraHistoryNotes(lead: Lead, fields: LeadField[]): string[] {
   const notes: string[] = []
@@ -139,7 +147,7 @@ function extraHistoryNotes(lead: Lead, fields: LeadField[]): string[] {
   add(earlierNote(lead))
   for (const field of fields) {
     const label = field.label.trim().toLowerCase()
-    if (!NOTE_LABELS.has(label) && field.key !== 'follow_up_notes' && field.key !== 'remarks') continue
+    if (!NOTE_LABELS.has(label) && !NOTE_KEYS.has(field.key)) continue
     const raw = lead.extra_values?.[field.key]
     if (typeof raw === 'string' || typeof raw === 'number') add(String(raw))
   }
@@ -888,9 +896,11 @@ export function ReminderLeadDrawer({
                 }
                 return (
                   <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>
-                    {calls.map((call) => {
+                    {calls.map((call, callIndex) => {
                       const lines = structuredHistory(call.summary || '')
-                      const actions = canUpdate ? (
+                      // Only the two newest calls can be edited or deleted.
+                      const actions =
+                        canUpdate && callIndex < 2 ? (
                         <Stack direction="row" spacing={0.25} sx={{ flexShrink: 0 }}>
                           <Tooltip title="Edit call">
                             <span>

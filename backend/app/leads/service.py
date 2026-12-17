@@ -64,9 +64,17 @@ _NOTE_LABELS = frozenset(
         "follow up notes",
         "remarks",
         "discussion summary",
+        "comment",
+        "comments",
+        "note",
+        "notes",
+        "call notes",
+        "call note",
     }
 )
-_NOTE_KEYS = frozenset({"call_summary", "follow_up_notes", "followup_notes", "remarks"})
+_NOTE_KEYS = frozenset(
+    {"call_summary", "follow_up_notes", "followup_notes", "remarks", "comments", "notes"}
+)
 ASSIGN_PERMISSION = "leads.assign"
 
 
@@ -484,6 +492,8 @@ def create_lead(
                 created_at=now,
             )
         )
+    # Custom-field notes (import extras) that were not already mirrored into call_summary.
+    _archive_previous_notes(db, lead, skip=imported or None)
     db.commit()
     db.refresh(lead)
     log_event(logger, "lead_created", actor_id=str(actor.id), lead_id=str(lead.id))
@@ -874,7 +884,15 @@ def list_lead_activity(
 
 
 def list_lead_calls(db: Session, *, actor: User, lead_id: uuid.UUID) -> LeadCallList:
-    _visible(db, actor, lead_id)
+    lead = _visible(db, actor, lead_id)
+    # Older imports sometimes stored comments only on the lead / extras — promote into history.
+    existing = {
+        (row or "").strip()
+        for row in db.scalars(select(LeadCall.summary).where(LeadCall.lead_id == lead.id)).all()
+    }
+    if any(text not in existing for text in _note_texts(db, lead)):
+        _archive_previous_notes(db, lead, skip=None)
+        db.commit()
     rows = db.execute(
         select(LeadCall, User.full_name)
         .outerjoin(User, User.id == LeadCall.user_id)
